@@ -77,6 +77,11 @@ HTML = """<!doctype html>
 const DATA = __DATA__;
 const ease = p => p <= 0 ? 0 : p >= 1 ? 1 : 1 - Math.pow(1 - p, 3);
 const easeOut = p => p <= 0 ? 0 : p >= 1 ? 1 : 1 - Math.pow(1 - p, 2.2);
+function anchorTf(el){
+  if (el.align === 'left') return 'translate(0,-50%)';
+  if (el.align === 'right') return 'translate(-100%,-50%)';
+  return 'translate(-50%,-50%)';
+}
 function easeName(p, name){
   p = Math.max(0, Math.min(1, p));
   if (name === 'linear') return p;
@@ -111,7 +116,7 @@ function keyStyle(el, t){
   const k = lerpKeys(el.keys, t, {x: el.x, y: el.y, scale: 1, rotate: 0, opacity: 1});
   const dx = (k.x - el.x) * (DATA.width || 1280);
   const dy = (k.y - el.y) * (DATA.height || 720);
-  const tf = 'translate(-50%,-50%) translate(' + dx + 'px,' + dy + 'px) scale(' + k.scale +
+  const tf = anchorTf(el) + ' translate(' + dx + 'px,' + dy + 'px) scale(' + k.scale +
              ') rotate(' + k.rotate + 'deg)';
   return [tf, Math.max(0, Math.min(1, k.opacity))];
 }
@@ -119,13 +124,15 @@ function camStyle(cam, t){
   if (!cam || !cam.length) return 'none';
   const k = lerpKeys(cam, t, {x: 0.5, y: 0.5, zoom: 1, rotate: 0});
   const z = Math.max(0.2, k.zoom);
-  return 'translate(' + ((0.5 - k.x) * 100 * z) + '%,' + ((0.5 - k.y) * 100 * z) + '%) ' +
-         'scale(' + z + ') rotate(' + k.rotate + 'deg)';
+  const lim = Math.max(0, (z - 1) / 2) * 100;
+  const ox = Math.max(-lim, Math.min(lim, (0.5 - k.x) * 100 * z));
+  const oy = Math.max(-lim, Math.min(lim, (0.5 - k.y) * 100 * z));
+  return 'translate(' + ox + '%,' + oy + '%) scale(' + z + ') rotate(' + k.rotate + 'deg)';
 }
 function styleFor(el, p, t){
   if (el.keys && el.keys.length) return keyStyle(el, t);
   const a = el.anim, q = ease(p);
-  let tf = 'translate(-50%,-50%)', op = q;
+  let tf = anchorTf(el), op = q;
   if (a === 'fadeUp') tf += ' translateY(' + (1 - q) * 34 + 'px)';
   else if (a === 'scaleIn') tf += ' scale(' + (0.9 + 0.1 * q) + ')';
   else if (a === 'slideRight') tf += ' translateX(' + (1 - q) * -70 + 'px)';
@@ -259,6 +266,9 @@ ICON_SVG = {
             'M6 6l1.9 1.9M16.1 16.1L18 18M18 6l-1.9 1.9M7.9 16.1L6 18"/>',
     "wifi": '<path d="M4 9a12 12 0 0 1 16 0"/><path d="M7 12.5a8 8 0 0 1 10 0"/>'
             '<path d="M10 16a4 4 0 0 1 4 0"/><circle cx="12" cy="19.4" r="0.6"/>',
+    "car": '<path d="M4 16.5h16"/><path d="M5.5 16.5V13l2-4h9l2 4v3.5"/>'
+           '<circle cx="8" cy="17.5" r="1.6"/><circle cx="16" cy="17.5" r="1.6"/>',
+    "flag": '<path d="M6 3v18"/><path d="M6 4h11l-1.8 4L17 12H6z"/>',
     "phone": '<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M10.5 19h3"/>',
 }
 
@@ -293,6 +303,48 @@ def _darken(c, t):
 def _alpha(c, a):
     r, g, b = _rgb(c)
     return "rgba(%d,%d,%d,%.2f)" % (r, g, b, a)
+
+
+
+def _bg_css(bg):
+    """Layer a scene background: base, glow, grid, vignette."""
+    if not bg:
+        return "background:#0b0d12"
+    kind = bg.get("kind", "radial")
+    if kind == "none":
+        return "background:transparent"
+    a, b = bg.get("from", "#0b0d12"), bg.get("to", "#070b14")
+    if kind == "solid":
+        base = "linear-gradient(0deg,%s,%s)" % (a, a)
+    elif kind == "gradient":
+        base = "linear-gradient(%gdeg,%s,%s)" % (bg.get("angle", 160), a, b)
+    else:
+        base = "radial-gradient(150%% 150%% at 22%% 12%%, %s, %s 88%%)" % (a, b)
+    layers = [base]
+    glow = float(bg.get("glow") or 0)
+    if glow > 0:
+        layers.append("radial-gradient(60%% 60%% at 26%% 16%%, %s, transparent 65%%)"
+                      % _alpha("#ffffff", 0.05 + 0.10 * glow))
+    grid = bg.get("grid", "dots")
+    ga = float(bg.get("grid_alpha") or 0)
+    if grid == "dots" and ga > 0:
+        layers.append("radial-gradient(%s 1.6px, transparent 1.6px)" % _alpha("#ffffff", ga))
+    elif grid == "lines" and ga > 0:
+        layers.append("linear-gradient(%s 1px, transparent 1px)" % _alpha("#ffffff", ga * 0.9))
+        layers.append("linear-gradient(90deg, %s 1px, transparent 1px)" % _alpha("#ffffff", ga * 0.9))
+    vig = float(bg.get("vignette") or 0)
+    if vig > 0:
+        layers.append("radial-gradient(115%% 115%% at 50%% 50%%, transparent 52%%, %s 100%%)"
+                      % _alpha("#000000", vig))
+    sizes = ["100% 100%", "100% 100%"]
+    if grid == "dots" and ga > 0:
+        sizes.append("34px 34px")
+    elif grid == "lines" and ga > 0:
+        sizes += ["34px 34px", "34px 34px"]
+    sizes.append("100% 100%")
+    # CSS paints the first background-image on top, so the base goes last.
+    return ("background:%s;background-image:%s;background-size:%s"
+            % (a, ",".join(reversed(layers)), ",".join(reversed(sizes))))
 
 
 
@@ -366,14 +418,8 @@ def _stage_html(ir):
                 els.append('<div class="el" style="%s">%s</div>' % (st, inner))
             else:
                 els.append('<div class="el" style="%s">%s</div>' % (common, _esc(e["text"])))
-        bg = sc["background"]
-        glow = _lighten(bg, 0.09)
-        parts.append('<div class="scene" id="sc%d" style="background:'
-                     'radial-gradient(150%% 150%% at 22%% 12%%, %s, %s 88%%);'
-                     'background-image:radial-gradient(150%% 150%% at 22%% 12%%, %s, %s 88%%),'
-                     'radial-gradient(rgba(255,255,255,0.045) 1px, transparent 1px);'
-                     'background-size:100%% 100%%, 34px 34px">%s</div>'
-                     % (i, glow, bg, glow, bg, "".join(els)))
+        parts.append('<div class="scene" id="sc%d" style="%s">%s</div>'
+                     % (i, _bg_css(sc.get("bg")), "".join(els)))
     return "".join(parts)
 
 

@@ -57,6 +57,21 @@ elements move inside it:
            {"t": 6, "zoom": 1.0}]
 ```
 
+The **background** is its own thing, with more control than a single colour:
+
+```json
+"bg": {"kind": "gradient",        // solid | gradient | radial | none
+       "from": "#0b1220",          // base colour, or the first stop
+       "to":   "#1e3a8a",          // second stop for gradient / radial
+       "angle": 140,               // gradient direction
+       "glow": 0.7,                // soft light in the upper-left, 0 to 1
+       "grid": "lines",            // none | dots | lines
+       "grid_alpha": 0.08,         // how visible the grid is
+       "vignette": 0.35}           // darkening at the edges
+```
+
+`"kind": "none"` gives a transparent scene, for laying the clip over footage.
+
 Look and feel is handled for you: shapes get a gradient fill and a soft shadow, drawn
 lines and icons carry a subtle glow, scenes sit on a soft light with a faint dot grid,
 and captions are pushed into a safe area whenever the camera zooms.
@@ -64,6 +79,28 @@ and captions are pushed into a safe area whenever the camera zooms.
 Scenes also support entrance animations (`fadeUp`, `fadeIn`, `scaleIn`, `slideRight`,
 `slideLeft`, `wipeUp`), exit animations, and transitions between scenes (`fade`,
 `wipeLeft`, `zoom`, `cut`).
+
+## Presets: how complex requests stay reliable
+
+A 3B model can pick a word or two; it cannot compose a scene. So composition is
+code, not generation. The planner answers a tiny question first ("which shape of
+animation is this, and what are the words?") and a builder in `presets.py` turns
+that into a full scene with layout, timing, easing and camera.
+
+| Preset | What it draws |
+| --- | --- |
+| `flow` | Things moving from one node to the next, with data travelling between them |
+| `race` | Two or three racers, a finish line, and a badge on the winner |
+| `compare` | Two sides shown one after the other, with a divider |
+| `timeline` | Milestones appearing in order along a line |
+| `chart` | Bars growing from a baseline, with labels |
+| `progress` | A bar filling toward a value, with the number |
+| `grid` | Several icons arriving in sequence |
+| `title` | A word revealed with a rule and a push-in |
+
+The same request that made the model produce nonsense ("a vertical line and two
+cars race, the winner takes number 1") becomes a clean 6 second clip, because the
+model only had to answer: preset = race, labels = the two cars.
 
 ## How it works
 
@@ -113,6 +150,10 @@ path, frames = render.render(ir, "out/clip.mp4")
   Paths and arrows draw themselves on, dots travel along a path, bars grow.
 - **Keyframes and camera** — per-element keyframes with easing and overshoot, plus a
   scene camera.
+- **Preset library** — eight scene templates built by code (flow, race, compare,
+  timeline, chart, progress, grid, title) so the model only chooses and fills slots.
+- **Background control** — solid, gradient, radial or transparent, with a glow, a
+  dot or line grid, and a vignette, each adjustable per scene.
 - **Visual polish** — gradient shapes, drop shadows, glow on strokes, soft lit
   backgrounds, safe-area captions under camera zoom.
 - **One-clip output** — the planner returns a single 5 to 8 second clip by default and

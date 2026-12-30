@@ -44,9 +44,14 @@ ELEMENT_DEFAULTS = {
     "rotate": 0.0,
 }
 
+BG_KINDS = ("solid", "gradient", "radial", "none")
+BG_GRIDS = ("none", "dots", "lines")
+
 SCENE_DEFAULTS = {
     "duration": 4.0,
     "background": "#0b0d12",
+    "bg": {},
+    "layout": "auto",
     "transition": "cut",
     "camera": [],
     "elements": [],
@@ -59,7 +64,7 @@ MOTIONS = ("float", "pulse", "spin", "drift", "orbit", "breathe")
 TRANSITIONS = ("cut", "fade", "wipeLeft", "zoom")
 TYPES = ("text", "bullets", "rect", "circle", "line", "path", "arrow", "dot", "bars", "icon")
 ICONS = ("cloud", "database", "server", "user", "lock", "check", "chart", "bolt", "globe",
-         "mail", "search", "play", "code", "gear", "wifi", "phone")
+         "mail", "search", "play", "code", "gear", "wifi", "phone", "car", "flag")
 
 
 def _num(v, lo, hi, fallback):
@@ -153,7 +158,7 @@ _TPL = (
 def _layout(scenes):
     for i, sc in enumerate(scenes):
         els = sc["elements"]
-        if not els:
+        if not els or sc.get("layout") == "fixed":
             continue
         texts = [e for e in els if e["type"] in ("text", "bullets")]
         shapes = [e for e in els if e["type"] in ("circle", "rect", "line")]
@@ -226,6 +231,46 @@ def _keys(raw, scene_len=None, props=("x", "y", "scale", "rotate", "opacity")):
     return out
 
 
+def _bg(raw, fallback):
+    """Background: solid, gradient, radial, with an optional grid and glow."""
+    out = {"kind": "radial", "from": fallback, "to": _darken_hex(fallback, 0.35),
+           "angle": 160, "glow": 0.5, "grid": "dots", "grid_alpha": 0.08, "vignette": 0.35}
+    if isinstance(raw, str) and raw.startswith("#"):
+        out["kind"] = "solid"
+        out["from"] = raw
+        out["to"] = raw
+        out["glow"] = 0.0
+        return out
+    if not isinstance(raw, dict):
+        return out
+    kind = str(raw.get("kind") or "radial").lower()
+    out["kind"] = kind if kind in BG_KINDS else "radial"
+    for key in ("from", "to"):
+        c = str(raw.get(key) or "").strip()
+        if c.startswith("#"):
+            out[key] = c
+    if out["kind"] == "solid":
+        out["to"] = out["from"]
+    out["angle"] = _num(raw.get("angle"), 0.0, 360.0, 160.0)
+    out["glow"] = _num(raw.get("glow"), 0.0, 1.0, 0.5)
+    grid = str(raw.get("grid") or "dots").lower()
+    out["grid"] = grid if grid in BG_GRIDS else "dots"
+    out["grid_alpha"] = _num(raw.get("grid_alpha"), 0.0, 0.3, 0.08)
+    out["vignette"] = _num(raw.get("vignette"), 0.0, 0.9, 0.35)
+    return out
+
+
+def _darken_hex(c, t):
+    h = str(c).lstrip("#")
+    if len(h) == 3:
+        h = "".join(x * 2 for x in h)
+    try:
+        rgb = [int(h[i:i + 2], 16) for i in (0, 2, 4)]
+    except (ValueError, IndexError):
+        return "#000000"
+    return "#%02x%02x%02x" % tuple(max(0, int(v * (1 - t))) for v in rgb)
+
+
 def normalize(ir):
     """Coerce anything the model produced into a renderable description."""
     out = copy.deepcopy(DEFAULT)
@@ -243,6 +288,9 @@ def normalize(ir):
         sc["duration"] = _num(raw.get("duration"), 1.0, 30.0, 4.0)
         bg = str(raw.get("background") or "#0b0d12")
         sc["background"] = bg if bg.startswith("#") else "#0b0d12"
+        sc["bg"] = _bg(raw.get("bg"), sc["background"])
+        lay = str(raw.get("layout") or "auto").lower()
+        sc["layout"] = "fixed" if lay == "fixed" else "auto"
         tr = str(raw.get("transition") or "cut")
         sc["transition"] = tr if tr in TRANSITIONS else "cut"
         els = []

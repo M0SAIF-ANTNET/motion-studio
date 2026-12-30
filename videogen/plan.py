@@ -11,6 +11,7 @@ import re
 import urllib.request
 
 from . import ir as irmod
+from . import presets as presetmod
 
 OLLAMA = os.environ.get("ROBOOS_OLLAMA_URL", "http://localhost:11434")
 MODEL = os.environ.get("ROBOOS_PLAN_MODEL", "qwen2.5:3b")
@@ -197,6 +198,58 @@ def running_on(model):
     return ""
 
 
+DIRECTOR = """You choose how to animate a short clip. Answer with JSON only.
+Presets:
+- "flow": something travels from one thing to another (data, a message, a request)
+- "compare": two things side by side (A vs B, before vs after)
+- "timeline": steps or milestones in order over time
+- "chart": numbers or growth, bars
+- "grid": several things appearing together (features, services, tools)
+- "race": two or more things competing to a finish line, a winner
+- "progress": a bar filling toward a number or a percentage
+- "title": a word or a short phrase revealed on its own
+- "custom": only when none of the above fits
+
+Icons you may use: cloud, database, server, user, lock, check, chart, bolt, globe,
+mail, search, play, code, gear, wifi, phone, car, flag.
+
+Return JSON in this shape, filling only what the request needs:
+{"preset": "flow|compare|timeline|chart|grid|title|race|progress|custom",
+ "caption": "at most four words",
+ "subtitle": "optional, only for title",
+ "labels": ["short label", "..."],
+ "icons": ["database", "cloud"],
+ "values": [0.3, 0.7]}
+
+Rules: labels and caption are English, four words maximum. Two to four labels.
+Pick icons that name the things in the request. For chart, give values between 0
+and 1. For progress, give "value" between 0 and 1. Do not invent things the
+request does not mention.
+"""
+
+
+def direct(brief, style=None, model=None, device="auto"):
+    """Ask for a preset and its slots. Returns (spec, note) or (None, note)."""
+    prompt = DIRECTOR + "\nRequest: " + str(brief or "")[:400]
+    note = ""
+    chain = ([model] if model else []) + [MODEL, FALLBACK]
+    for m in [x for i, x in enumerate(chain) if x and x not in chain[:i]]:
+        try:
+            raw = _post(prompt, m, device=device)
+        except Exception as e:
+            note += "model %s failed: %s; " % (m, e)
+            continue
+        data = _extract_json(raw)
+        if isinstance(data, dict) and data.get("preset"):
+            where = running_on(m)
+            if where:
+                note = (note + " ran on %s." % where).strip()
+            return data, note.strip()
+        note += "model %s gave no preset; " % m
+    return None, note.strip()
+
+
+
 def plan(brief, style=None, target_seconds=None, on_note=None, model=None, device="auto"):
     """Return (ir, note). ir is always renderable."""
     note = ""
@@ -215,6 +268,17 @@ def plan(brief, style=None, target_seconds=None, on_note=None, model=None, devic
     prompt = ("You design short motion-graphics videos.\nBrief: %s\n%s\n%s\n%s\n\n%s\n\nExample of the shape only "
               "(do not copy its content):\n%s" %
               (brief, style_line, length, lang, SCHEMA, json.dumps(EXAMPLE, ensure_ascii=False)))
+    spec, dnote = direct(brief, style, model=model, device=device)
+    if spec:
+        scene = presetmod.build(spec.get("preset"), spec, style)
+        if scene:
+            ir = irmod.normalize({"title": spec.get("caption") or brief[:40],
+                                  "scenes": [scene]})
+            if ir["scenes"]:
+                note = (dnote + " preset: " + str(spec.get("preset"))).strip()
+                if on_note:
+                    on_note(note)
+                return ir, note
     raw = ""
     chain = ([model] if model else []) + [MODEL, FALLBACK]
     for model in [m for i, m in enumerate(chain) if m and m not in chain[:i]]:

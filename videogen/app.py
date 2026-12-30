@@ -14,40 +14,63 @@ from . import render as rendermod
 OUT = os.path.expanduser("~/Work/Tools/videogen/out")
 STATE = {"last": None}
 
-PAGE = """<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8">
-<title>Video Studio</title>
+PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
+<title>Motion Studio</title>
 <style>
- body{font-family:'Noto Sans Arabic',system-ui,sans-serif;margin:0;background:#0f1117;color:#e8eef7}
- .wrap{max-width:1000px;margin:0 auto;padding:24px}
- h1{font-size:22px;margin:0 0 4px}
- p.sub{color:#93a4bd;margin:0 0 20px;font-size:14px}
- textarea{width:100%;min-height:96px;background:#161a23;color:#e8eef7;border:1px solid #263043;
-   border-radius:10px;padding:12px;font-size:15px;font-family:inherit}
- .row{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0}
- select,input{background:#161a23;color:#e8eef7;border:1px solid #263043;border-radius:8px;padding:9px}
- button{background:#2563eb;color:#fff;border:0;border-radius:8px;padding:11px 18px;font-size:15px;cursor:pointer}
- button.ghost{background:#1f2735}
- button:disabled{opacity:.5;cursor:default}
- .card{background:#161a23;border:1px solid #263043;border-radius:10px;padding:12px;margin:10px 0}
- .card h3{margin:0 0 8px;font-size:14px;color:#93a4bd}
- .card textarea{min-height:120px;font-family:ui-monospace,monospace;font-size:12px;direction:ltr;text-align:left}
- #log{color:#93a4bd;font-size:13px;white-space:pre-wrap;margin-top:12px}
- video{width:100%;border-radius:10px;margin-top:12px}
+ :root{--bg:#0b0e14;--panel:#141922;--line:#232c3b;--ink:#e8eef7;--dim:#8b9bb4;--accent:#3b82f6}
+ *{box-sizing:border-box}
+ body{font-family:ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;margin:0;
+   background:radial-gradient(120% 120% at 20% 0%,#131a26,#0b0e14 60%);color:var(--ink)}
+ .wrap{max-width:960px;margin:0 auto;padding:28px 24px 60px}
+ h1{font-size:20px;margin:0 0 6px;letter-spacing:-.01em}
+ p.sub{color:var(--dim);margin:0 0 18px;font-size:13.5px;line-height:1.5}
+ textarea{width:100%;background:var(--panel);color:var(--ink);border:1px solid var(--line);
+   border-radius:12px;padding:14px;font-size:15px;font-family:inherit;resize:vertical;outline:none}
+ textarea:focus{border-color:var(--accent)}
+ .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:12px 0}
+ select,input{background:var(--panel);color:var(--ink);border:1px solid var(--line);
+   border-radius:9px;padding:9px 10px;font-size:14px;font-family:inherit}
+ button{background:var(--accent);color:#fff;border:0;border-radius:10px;padding:11px 20px;
+   font-size:14.5px;font-weight:600;cursor:pointer;transition:filter .15s}
+ button:hover{filter:brightness(1.08)}
+ button.ghost{background:#1b2230;color:var(--ink);font-weight:500}
+ button:disabled{opacity:.45;cursor:default;filter:none}
+ .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin:12px 0}
+ .card h3{margin:0;font-size:13px;color:var(--dim);font-weight:600;letter-spacing:.02em}
+ .card .top{display:flex;justify-content:space-between;align-items:center;gap:12px}
+ .chips{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 0}
+ .chip{background:#1b2230;border:1px solid var(--line);border-radius:999px;
+   padding:4px 10px;font-size:12.5px;color:#c9d6ea}
+ .chip.ico{color:#93c5fd}
+ .chip.txt{color:#fde68a}
+ .chip.cam{color:#a7f3d0}
+ details{margin-top:10px}
+ summary{cursor:pointer;color:var(--dim);font-size:12.5px}
+ details textarea{margin-top:8px;min-height:150px;font-family:ui-monospace,monospace;
+   font-size:12px;line-height:1.5}
+ #log{color:var(--dim);font-size:13px;margin-top:14px;min-height:20px;white-space:pre-wrap}
+ #out video{width:100%;border-radius:14px;margin-top:14px;border:1px solid var(--line)}
+ .bar{height:3px;background:#1b2230;border-radius:3px;overflow:hidden;margin-top:14px;display:none}
+ .bar.on{display:block}
+ .bar i{display:block;height:100%;width:35%;background:var(--accent);
+   animation:slide 1.1s ease-in-out infinite}
+ @keyframes slide{0%{transform:translateX(-100%)}100%{transform:translateX(320%)}}
 </style></head><body><div class="wrap">
-<h1>Video Studio</h1>
-<p class="sub">Describe the animation you want. It comes back as one short clip you can drop into your own video.</p>
-<textarea id="brief" placeholder="e.g. a line draws across the screen, then a dot travels along it, then the word API appears"></textarea>
+<h1>Motion Studio</h1>
+<p class="sub">Describe the animation. One short clip comes back, ready to drop into your own video.</p>
+<textarea id="brief" rows="3" placeholder="a line draws across the screen, then a dot travels along it, then the word API appears"></textarea>
 <div class="row">
   <select id="model"><option value="">Default model</option></select>
-  <select id="device"><option value="auto">Auto</option><option value="gpu">GPU</option><option value="cpu">CPU</option></select>
+  <select id="device"><option value="auto">Auto device</option><option value="gpu">GPU</option><option value="cpu">CPU</option></select>
   <select id="style">
     <option value="">Auto style</option><option value="dark">Dark</option>
     <option value="light">Light</option><option value="warm">Warm</option><option value="bold">Bold</option>
   </select>
-  <input id="secs" type="number" min="5" max="180" value="6" style="width:110px"> seconds
-  <button id="go">Plan</button>
-  <button id="render" class="ghost" disabled>Render</button>
+  <input id="secs" type="number" min="4" max="60" value="6" style="width:96px"> seconds
+  <button id="go">Plan &amp; Render</button>
+  <button id="planOnly" class="ghost">Plan only</button>
 </div>
+<div class="bar" id="bar"><i></i></div>
 <div id="scenes"></div>
 <div id="log"></div>
 <div id="out"></div>
@@ -55,64 +78,93 @@ PAGE = """<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8">
 let IR = null;
 (async () => {
   try {
-    const r = await fetch('/models');
-    const d = await r.json();
+    const d = await (await fetch('/models')).json();
     const sel = document.getElementById('model');
     (d.models || []).forEach(m => {
       const o = document.createElement('option');
-      o.value = m.name;
-      o.textContent = m.name + '  (' + m.size_gb + ' GB)';
+      o.value = m.name; o.textContent = m.name + '  (' + m.size_gb + ' GB)';
       sel.appendChild(o);
     });
   } catch (e) {}
 })();
 const log = m => document.getElementById('log').textContent = m;
-document.getElementById('go').onclick = async () => {
-  const brief = document.getElementById('brief').value.trim();
-  if (!brief) return log('Write the idea first.');
-  log('Planning...');
-  const r = await fetch('/plan', {method:'POST', headers:{'Content-Type':'application/json'},
-    body: JSON.stringify({brief, style: document.getElementById('style').value,
-                          seconds: +document.getElementById('secs').value,
-                          model: document.getElementById('model').value,
-                          device: document.getElementById('device').value})});
-  const d = await r.json();
-  if (d.error) return log(d.error);
-  IR = d.ir;
-  log((d.note ? d.note + '\\n' : '') + 'Scenes: ' + IR.scenes.length +
-      ' · Duration: ' + IR.scenes.reduce((a,s)=>a+s.duration,0).toFixed(1) + ' seconds');
-  draw();
-  document.getElementById('render').disabled = false;
+const busy = on => {
+  document.getElementById('go').disabled = on;
+  document.getElementById('planOnly').disabled = on;
+  document.getElementById('bar').className = on ? 'bar on' : 'bar';
 };
+const label = e => {
+  if (e.type === 'text') return e.text || 'text';
+  if (e.type === 'bullets') return 'bullets';
+  if (e.type === 'icon') return e.name;
+  if (e.type === 'bars') return 'bars x' + (e.items || []).length;
+  return e.type;
+};
+const kind = e => (e.type === 'text' || e.type === 'bullets') ? 'chip txt'
+                : e.type === 'icon' ? 'chip ico' : 'chip';
 function draw(){
   const box = document.getElementById('scenes');
   box.innerHTML = '';
   IR.scenes.forEach((s, i) => {
+    const chips = (s.elements || []).map(e =>
+      '<span class="' + kind(e) + '">' + label(e) + '</span>').join('');
+    const cam = (s.camera && s.camera.length)
+      ? '<span class="chip cam">camera ' + (s.camera[s.camera.length-1].zoom || 1) + 'x</span>' : '';
     const d = document.createElement('div');
     d.className = 'card';
-    d.innerHTML = '<h3>Scene ' + (i+1) + ' · ' + s.duration + ' seconds</h3>' +
-      '<textarea data-i="' + i + '">' + JSON.stringify(s, null, 1) + '</textarea>';
+    d.innerHTML =
+      '<div class="top"><h3>Scene ' + (i+1) + '</h3><h3>' + s.duration +
+      's · ' + (s.transition || 'cut') + '</h3></div>' +
+      '<div class="chips">' + chips + cam + '</div>' +
+      '<details><summary>Edit JSON</summary>' +
+      '<textarea data-i="' + i + '">' + JSON.stringify(s, null, 1) + '</textarea></details>';
     box.appendChild(d);
   });
   box.querySelectorAll('textarea').forEach(t => {
     t.onchange = () => {
-      try { IR.scenes[+t.dataset.i] = JSON.parse(t.value); log('Updated.'); }
+      try { IR.scenes[+t.dataset.i] = JSON.parse(t.value); log('Scene updated.'); draw(); }
       catch(e){ log('Invalid JSON in this scene.'); }
     };
   });
 }
-document.getElementById('render').onclick = async () => {
+async function doRender(){
   log('Rendering...');
-  document.getElementById('render').disabled = true;
-  const r = await fetch('/render', {method:'POST', headers:{'Content-Type':'application/json'},
-    body: JSON.stringify({ir: IR})});
-  const d = await r.json();
-  document.getElementById('render').disabled = false;
+  busy(true);
+  const d = await (await fetch('/render', {method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({ir: IR})})).json();
+  busy(false);
   if (d.error) return log(d.error);
-  log('Done in ' + d.seconds + ' seconds · ' + d.frames + ' frames');
+  log('Rendered in ' + d.seconds + 's · ' + d.frames + ' frames');
   document.getElementById('out').innerHTML =
-    '<video controls src="' + d.url + '"></video><p class="sub">' + d.path + '</p>';
-};
+    '<video controls autoplay loop src="' + d.url + '"></video>' +
+    '<p class="sub">' + d.path + '</p>';
+  document.getElementById('out').scrollIntoView({behavior:'smooth', block:'nearest'});
+}
+async function doPlan(thenRender){
+  const brief = document.getElementById('brief').value.trim();
+  if (!brief) return log('Describe the animation first.');
+  IR = null;
+  document.getElementById('scenes').innerHTML = '';
+  document.getElementById('out').innerHTML = '';
+  log('Planning...');
+  busy(true);
+  const d = await (await fetch('/plan', {method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({brief, style: document.getElementById('style').value,
+                          seconds: +document.getElementById('secs').value,
+                          model: document.getElementById('model').value,
+                          device: document.getElementById('device').value})})).json();
+  if (d.error) { busy(false); return log(d.error); }
+  IR = d.ir;
+  const total = IR.scenes.reduce((a,s)=>a+s.duration,0).toFixed(1);
+  log((d.note ? d.note + '\n' : '') + IR.scenes.length + ' scene · ' + total + ' seconds');
+  draw();
+  if (thenRender) await doRender(); else busy(false);
+}
+document.getElementById('go').onclick = () => doPlan(true);
+document.getElementById('planOnly').onclick = () => doPlan(false);
+document.getElementById('brief').addEventListener('keydown', e => {
+  if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') doPlan(true);
+});
 </script></div></body></html>"""
 
 
