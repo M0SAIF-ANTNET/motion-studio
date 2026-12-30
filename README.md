@@ -13,8 +13,6 @@ cloud, no API keys, no video editor.
 
 ## What it looks like
 
-![Motion Studio showcase](docs/showcase.gif)
-
 One clip, everything the engine does: icons arriving on keyframes, arrows drawing
 themselves, data travelling along them, bars growing, a badge landing, and a camera
 that pushes in the whole time.
@@ -24,7 +22,7 @@ Each of these was produced from one sentence, with no editing.
 | | |
 | --- | --- |
 | ![race](docs/race.gif)<br>`one vertical line in the middle and 2 cars race, the winner takes number 1` | ![flow](docs/flow.gif)<br>`data moves from a database to the cloud` |
-| ![grid](docs/grid.gif)<br>`our product: fast, secure and simple` | |
+| ![grid](docs/grid.gif)<br>`our product: fast, secure and simple` | ![Motion Studio showcase](docs/showcase.gif) |
 
 ## Why it exists
 
