@@ -66,7 +66,7 @@ HTML = """<!doctype html>
          font-family:'Noto Sans Arabic','DejaVu Sans',sans-serif}
   .scene{position:absolute;inset:0;display:none}
   .el{position:absolute;transform:translate(-50%,-50%);white-space:pre-wrap;
-      line-height:1.25;opacity:0}
+      line-height:1.2;opacity:0;letter-spacing:-0.01em}
   .bul{display:flex;gap:.5em;align-items:baseline}
   .dot{position:absolute;left:0;top:0;border-radius:50%;
        transform:translate(-50%,-50%);opacity:0}
@@ -77,7 +77,53 @@ HTML = """<!doctype html>
 const DATA = __DATA__;
 const ease = p => p <= 0 ? 0 : p >= 1 ? 1 : 1 - Math.pow(1 - p, 3);
 const easeOut = p => p <= 0 ? 0 : p >= 1 ? 1 : 1 - Math.pow(1 - p, 2.2);
+function easeName(p, name){
+  p = Math.max(0, Math.min(1, p));
+  if (name === 'linear') return p;
+  if (name === 'in') return p * p * p;
+  if (name === 'inout') return p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
+  if (name === 'back'){
+    const c1 = 1.9, c3 = c1 + 1;
+    return 1 + c3 * Math.pow(p - 1, 3) + c1 * Math.pow(p - 1, 2);
+  }
+  return 1 - Math.pow(1 - p, 3);
+}
+function lerpKeys(keys, t, base){
+  let a = keys[0], b = keys[0];
+  if (t <= keys[0].t){ a = b = keys[0]; }
+  else if (t >= keys[keys.length - 1].t){ a = b = keys[keys.length - 1]; }
+  else {
+    for (let i = 0; i < keys.length - 1; i++){
+      if (t >= keys[i].t && t <= keys[i + 1].t){ a = keys[i]; b = keys[i + 1]; break; }
+    }
+  }
+  const span = b.t - a.t;
+  const e = span > 1e-4 ? easeName((t - a.t) / span, b.ease || 'out') : 1;
+  const out = {};
+  for (const k in base){
+    const av = a[k] === undefined ? base[k] : a[k];
+    const bv = b[k] === undefined ? base[k] : b[k];
+    out[k] = av + (bv - av) * e;
+  }
+  return out;
+}
+function keyStyle(el, t){
+  const k = lerpKeys(el.keys, t, {x: el.x, y: el.y, scale: 1, rotate: 0, opacity: 1});
+  const dx = (k.x - el.x) * (DATA.width || 1280);
+  const dy = (k.y - el.y) * (DATA.height || 720);
+  const tf = 'translate(-50%,-50%) translate(' + dx + 'px,' + dy + 'px) scale(' + k.scale +
+             ') rotate(' + k.rotate + 'deg)';
+  return [tf, Math.max(0, Math.min(1, k.opacity))];
+}
+function camStyle(cam, t){
+  if (!cam || !cam.length) return 'none';
+  const k = lerpKeys(cam, t, {x: 0.5, y: 0.5, zoom: 1, rotate: 0});
+  const z = Math.max(0.2, k.zoom);
+  return 'translate(' + ((0.5 - k.x) * 100 * z) + '%,' + ((0.5 - k.y) * 100 * z) + '%) ' +
+         'scale(' + z + ') rotate(' + k.rotate + 'deg)';
+}
 function styleFor(el, p, t){
+  if (el.keys && el.keys.length) return keyStyle(el, t);
   const a = el.anim, q = ease(p);
   let tf = 'translate(-50%,-50%)', op = q;
   if (a === 'fadeUp') tf += ' translateY(' + (1 - q) * 34 + 'px)';
@@ -169,7 +215,7 @@ function renderAt(ms){
     if (!active){ acc += sc.duration; continue; }
     const st = sceneStyle(sc.transition || 'cut', local, sc.duration);
     node.style.opacity = st.opacity === undefined ? '1' : String(st.opacity);
-    node.style.transform = st.transform || 'none';
+    node.style.transform = (st.transform || '') + ' ' + camStyle(sc.camera, local);
     node.style.clipPath = st.clipPath || 'none';
     const els = node.querySelectorAll('.el');
     for (let k = 0; k < els.length; k++){
@@ -189,6 +235,67 @@ renderAt(0);
 """
 
 
+ICON_SVG = {
+    "cloud": '<path d="M7 18h10a4 4 0 0 0 .6-8 6 6 0 0 0-11.4 1.6A3.2 3.2 0 0 0 7 18z"/>',
+    "database": '<ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6"/>'
+                '<path d="M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3"/>',
+    "server": '<rect x="4" y="4" width="16" height="6" rx="1.5"/>'
+              '<rect x="4" y="14" width="16" height="6" rx="1.5"/><path d="M8 7h.01M8 17h.01"/>',
+    "user": '<circle cx="12" cy="8" r="3.6"/><path d="M4.8 20a7.2 7.2 0 0 1 14.4 0"/>',
+    "lock": '<rect x="5" y="10" width="14" height="10" rx="2.5"/>'
+            '<path d="M8.5 10V7.2a3.5 3.5 0 0 1 7 0V10"/>',
+    "check": '<path d="M4.5 12.5l4.8 4.8L19.5 7"/>',
+    "chart": '<path d="M4 20V4"/><path d="M4 20h16"/><rect x="7" y="12" width="3" height="5" rx="1"/>'
+             '<rect x="12" y="8" width="3" height="9" rx="1"/><rect x="17" y="5" width="3" height="12" rx="1"/>',
+    "bolt": '<path d="M13 3L5 14h6l-1 7 9-12h-6l0-6z"/>',
+    "globe": '<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17"/>'
+             '<path d="M12 3.5c2.6 2.3 4 5.3 4 8.5s-1.4 6.2-4 8.5c-2.6-2.3-4-5.3-4-8.5s1.4-6.2 4-8.5z"/>',
+    "mail": '<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M3.5 7.5L12 13l8.5-5.5"/>',
+    "search": '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>',
+    "play": '<path d="M8 5.5l11 6.5-11 6.5z"/>',
+    "code": '<path d="M9 7l-5 5 5 5"/><path d="M15 7l5 5-5 5"/>',
+    "gear": '<circle cx="12" cy="12" r="3.4"/>'
+            '<path d="M12 3.5v2.6M12 17.9v2.6M3.5 12h2.6M17.9 12h2.6'
+            'M6 6l1.9 1.9M16.1 16.1L18 18M18 6l-1.9 1.9M7.9 16.1L6 18"/>',
+    "wifi": '<path d="M4 9a12 12 0 0 1 16 0"/><path d="M7 12.5a8 8 0 0 1 10 0"/>'
+            '<path d="M10 16a4 4 0 0 1 4 0"/><circle cx="12" cy="19.4" r="0.6"/>',
+    "phone": '<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M10.5 19h3"/>',
+}
+
+
+def _rgb(h):
+    h = str(h).lstrip("#")
+    if len(h) == 3:
+        h = "".join(c * 2 for c in h)
+    try:
+        return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
+    except (ValueError, IndexError):
+        return (255, 255, 255)
+
+
+def _hex(rgb):
+    return "#%02x%02x%02x" % tuple(max(0, min(255, int(round(c)))) for c in rgb)
+
+
+def _mix(a, b, t):
+    ca, cb = _rgb(a), _rgb(b)
+    return _hex(tuple(ca[i] + (cb[i] - ca[i]) * t for i in range(3)))
+
+
+def _lighten(c, t):
+    return _mix(c, "#ffffff", t)
+
+
+def _darken(c, t):
+    return _mix(c, "#000000", t)
+
+
+def _alpha(c, a):
+    r, g, b = _rgb(c)
+    return "rgba(%d,%d,%d,%.2f)" % (r, g, b, a)
+
+
+
 def _stage_html(ir):
     parts = []
     for i, sc in enumerate(ir["scenes"]):
@@ -206,14 +313,26 @@ def _stage_html(ir):
                 els.append('<div class="el" style="%s">%s</div>' % (common, items))
             elif e["type"] in ("rect", "circle"):
                 shape = ("border-radius:50%;" if e["type"] == "circle"
-                         else "border-radius:12px;")
+                         else "border-radius:16px;")
+                fill = ("linear-gradient(155deg,%s,%s)"
+                        % (_lighten(e["color"], 0.28), _darken(e["color"], 0.12)))
                 els.append('<div class="el" style="%s;width:%.1f%%;height:%.1f%%;'
-                           'background:%s;%s"></div>'
-                           % (common, e["w"] * 100, e["h"] * 100, e["color"], shape))
+                           'background:%s;%s;box-shadow:0 18px 50px %s"></div>'
+                           % (common, e["w"] * 100, e["h"] * 100, fill, shape,
+                              _alpha(_darken(e["color"], 0.5), 0.55)))
             elif e["type"] == "line":
                 els.append('<div class="el" style="%s;width:%.1f%%;height:4px;'
                            'background:%s;border-radius:2px"></div>'
                            % (common, e["w"] * 100, e["color"]))
+            elif e["type"] == "icon":
+                st = ("left:%.4f%%;top:%.4f%%;width:%.1f%%;height:%.1f%%;color:%s;"
+                      % (e["x"] * 100, e["y"] * 100, e["w"] * 100, e["h"] * 100, e["color"]))
+                inner = ('<svg viewBox="0 0 24 24" fill="none" stroke="%s" stroke-width="1.7" '
+                         'stroke-linecap="round" stroke-linejoin="round" '
+                         'style="width:100%%;height:100%%;filter:drop-shadow(0 0 8px %s)">%s</svg>'
+                         % (e["color"], _alpha(e["color"], 0.45),
+                            ICON_SVG.get(e["name"], ICON_SVG["cloud"])))
+                els.append('<div class="el" style="%s">%s</div>' % (st, inner))
             elif e["type"] in ("path", "arrow", "dot", "bars"):
                 u = 100.0 / max(1, ir["width"])
                 sw = max(0.2, e["stroke"] * u)
@@ -226,8 +345,9 @@ def _stage_html(ir):
                     head = ('<polygon points="0,%.2f %.2f,0 0,%.2f" fill="%s" style="opacity:0"/>'
                             % (-hs, hs * 2.0, hs, e["color"])) if e["type"] == "arrow" else ""
                     inner = (svg_open + '<path class="draw" d="%s" fill="none" stroke="%s" '
-                             'stroke-width="%.2f" stroke-linecap="round" stroke-linejoin="round"/>%s</svg>'
-                             % (_esc(e["d"]), e["color"], sw, head))
+                             'stroke-width="%.2f" stroke-linecap="round" stroke-linejoin="round" '
+                             'style="filter:drop-shadow(0 0 6px %s)"/>%s</svg>'
+                             % (_esc(e["d"]), e["color"], sw, _alpha(e["color"], 0.55), head))
                 elif e["type"] == "dot":
                     inner = (svg_open + '<path d="%s" fill="none" stroke="%s" stroke-opacity="0.18" '
                              'stroke-width="%.2f"/></svg>'
@@ -246,8 +366,14 @@ def _stage_html(ir):
                 els.append('<div class="el" style="%s">%s</div>' % (st, inner))
             else:
                 els.append('<div class="el" style="%s">%s</div>' % (common, _esc(e["text"])))
-        parts.append('<div class="scene" id="sc%d" style="background:%s">%s</div>'
-                     % (i, sc["background"], "".join(els)))
+        bg = sc["background"]
+        glow = _lighten(bg, 0.09)
+        parts.append('<div class="scene" id="sc%d" style="background:'
+                     'radial-gradient(150%% 150%% at 22%% 12%%, %s, %s 88%%);'
+                     'background-image:radial-gradient(150%% 150%% at 22%% 12%%, %s, %s 88%%),'
+                     'radial-gradient(rgba(255,255,255,0.045) 1px, transparent 1px);'
+                     'background-size:100%% 100%%, 34px 34px">%s</div>'
+                     % (i, glow, bg, glow, bg, "".join(els)))
     return "".join(parts)
 
 
@@ -259,7 +385,8 @@ def build_html(ir):
     return (HTML.replace("__W__", str(ir["width"]))
                 .replace("__H__", str(ir["height"]))
                 .replace("__STAGE__", _stage_html(ir))
-                .replace("__DATA__", json.dumps({"scenes": ir["scenes"]}, ensure_ascii=False)))
+                .replace("__DATA__", json.dumps({"scenes": ir["scenes"], "width": ir["width"],
+                                               "height": ir["height"]}, ensure_ascii=False)))
 
 
 def _capture(ir, frames_dir, progress=None):

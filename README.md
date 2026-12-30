@@ -34,7 +34,32 @@ The result is a clip short enough to drop into a real video, which is the point.
 | `bars` | Bars growing from a baseline, for simple charts |
 | `circle`, `rect` | Shapes, with scale, pulse, drift, orbit, float or breathe motion |
 | `line` | A rule, drawn on |
+| `icon` | Line icons for concepts: cloud, database, server, user, lock, check, chart, bolt, globe, mail, search, play, code, gear, wifi, phone |
 | `text` | A short label. Four words, not a paragraph |
+
+Every element can also take a **keyframe list**, which is what makes the motion feel
+designed rather than mechanical:
+
+```json
+{"type": "circle", "x": 0.5, "y": 0.5, "w": 0.22, "h": 0.38,
+ "keys": [{"t": 0, "scale": 0.2, "opacity": 0, "ease": "back"},
+          {"t": 0.7, "scale": 1.08, "opacity": 1},
+          {"t": 1.4, "scale": 1.0},
+          {"t": 3.0, "x": 0.44, "scale": 0.92, "ease": "inout"}]}
+```
+
+Easing curves: `linear`, `in`, `out`, `inout`, and `back` (overshoot). A **camera**
+does the same for the whole scene, so a clip can push in, drift, or pull out while the
+elements move inside it:
+
+```json
+"camera": [{"t": 0, "zoom": 1.0}, {"t": 3, "zoom": 1.18, "ease": "inout"},
+           {"t": 6, "zoom": 1.0}]
+```
+
+Look and feel is handled for you: shapes get a gradient fill and a soft shadow, drawn
+lines and icons carry a subtle glow, scenes sit on a soft light with a faint dot grid,
+and captions are pushed into a safe area whenever the camera zooms.
 
 Scenes also support entrance animations (`fadeUp`, `fadeIn`, `scaleIn`, `slideRight`,
 `slideLeft`, `wipeUp`), exit animations, and transitions between scenes (`fade`,
@@ -81,6 +106,17 @@ from videogen import plan, render
 ir, note = plan.plan("a circle pulses, then three bars grow under it")
 path, frames = render.render(ir, "out/clip.mp4")
 ```
+
+## Changelog
+
+- **Drawing layer** — `path`, `arrow`, `dot`, `bars` and `icon` render as inline SVG.
+  Paths and arrows draw themselves on, dots travel along a path, bars grow.
+- **Keyframes and camera** — per-element keyframes with easing and overshoot, plus a
+  scene camera.
+- **Visual polish** — gradient shapes, drop shadows, glow on strokes, soft lit
+  backgrounds, safe-area captions under camera zoom.
+- **One-clip output** — the planner returns a single 5 to 8 second clip by default and
+  is told not to add elements the request did not ask for.
 
 ## Notes
 

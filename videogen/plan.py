@@ -27,7 +27,10 @@ EXAMPLE = {
     "title": "Data moving between two systems",
     "style": "dark",
     "scenes": [
-        {"duration": 6, "background": "#0f172a", "transition": "fade", "elements": [
+        {"duration": 6, "background": "#0f172a", "transition": "fade",
+         "camera": [{"t": 0, "zoom": 1.0}, {"t": 3, "zoom": 1.18, "ease": "inout"},
+                    {"t": 6, "zoom": 1.0, "ease": "inout"}],
+         "elements": [
             {"type": "rect", "x": 0.17, "y": 0.52, "w": 0.16, "h": 0.22, "color": "#1e3a8a"},
             {"type": "rect", "x": 0.83, "y": 0.52, "w": 0.16, "h": 0.22, "color": "#1e3a8a"},
             {"type": "arrow", "x1": 0.27, "y1": 0.52, "x2": 0.73, "y2": 0.52,
@@ -47,19 +50,30 @@ SCHEMA = """Return ONLY JSON with this shape:
    {"duration": 6,
     "background": "#0f172a",
     "transition": "fade|wipeLeft|zoom|cut",
+    "camera": [{"t": 0, "zoom": 1.0}, {"t": 3, "zoom": 1.18, "ease": "inout"},
+               {"t": 6, "zoom": 1.0, "ease": "inout"}],
     "elements": [
-      {"type": "arrow", "x1": 0.15, "y1": 0.5, "x2": 0.85, "y2": 0.5,
-       "color": "#7dd3fc", "stroke": 5, "delay": 0.2, "dur": 1.2},
-      {"type": "dot", "d": "M15 50 L85 50", "color": "#7dd3fc", "size": 18,
-       "delay": 1.5, "dur": 2.0},
-      {"type": "text", "text": "at most four words", "x": 0.5, "y": 0.12,
-       "size": 40, "color": "#f8fafc", "anim": "fadeIn", "delay": 0.4}
+      {"type": "circle", "x": 0.5, "y": 0.5, "w": 0.22, "h": 0.38, "color": "#1d4ed8",
+       "keys": [{"t": 0, "scale": 0.2, "opacity": 0, "ease": "back"},
+                {"t": 0.7, "scale": 1.08, "opacity": 1},
+                {"t": 1.4, "scale": 1.0},
+                {"t": 3.0, "scale": 0.92, "x": 0.44, "ease": "inout"},
+                {"t": 5.0, "scale": 1.0, "x": 0.5, "ease": "back"}]},
+      {"type": "arrow", "x1": 0.2, "y1": 0.8, "x2": 0.8, "y2": 0.8,
+       "color": "#7dd3fc", "stroke": 5, "delay": 1.2, "dur": 1.4},
+      {"type": "dot", "d": "M20 80 L80 80", "color": "#7dd3fc", "size": 18,
+       "delay": 2.6, "dur": 2.2},
+      {"type": "text", "text": "at most four words", "x": 0.5, "y": 0.14,
+       "size": 44, "color": "#f8fafc",
+       "keys": [{"t": 1.4, "opacity": 0, "scale": 0.86},
+                {"t": 2.0, "opacity": 1, "scale": 1.0, "ease": "back"}]}
     ]}
  ]
 }
 Other element types, used only when the request needs them:
   {"type": "path", "d": "M10 80 C 35 20, 65 20, 90 80", "color": "#38bdf8", "stroke": 4, "delay": 1.0, "dur": 1.5}
   {"type": "bars", "x": 0.5, "y": 0.62, "w": 0.5, "h": 0.3, "items": [0.3, 0.8, 0.5], "color": "#38bdf8"}
+  {"type": "icon", "name": "database", "x": 0.25, "y": 0.5, "color": "#7dd3fc", "anim": "scaleIn"}
   {"type": "circle", "x": 0.5, "y": 0.5, "w": 0.2, "h": 0.2, "color": "#1d4ed8", "anim": "scaleIn"}
   {"type": "rect", "x": 0.3, "y": 0.5, "w": 0.16, "h": 0.2, "color": "#1e3a8a", "anim": "scaleIn"}
 Rules:
@@ -73,13 +87,27 @@ Rules:
   "M20 50 L80 50" is a straight line across the middle.
 - Build the animation over time with delay and dur: a line draws, then a dot travels
   along it, then the label appears. Never everything at once.
+- "keys" gives an element a real arc over time: {"t": seconds, "x": 0-1, "y": 0-1,
+  "scale": 0-4, "rotate": degrees, "opacity": 0-1, "ease": "out|inout|back|in|linear"}.
+  Properties you leave out hold their previous value. Give the main element two to
+  four keys so it arrives with overshoot ("back"), settles, then drifts or breathes.
+- "camera" moves the whole scene: [{"t": 0, "zoom": 1.0}, {"t": 3, "zoom": 1.2,
+  "x": 0.45, "ease": "inout"}, {"t": 6, "zoom": 1.0}]. A slow push-in or a drift makes
+  it feel shot rather than laid out. Keep zoom between 0.9 and 1.4.
+- Strong animation means ease, overshoot and overlap, not more elements.
+- If the request mentions a word or a label, always include a text element with that
+  exact word. Never drop it.
+- An icon shows a concept: name is one of cloud, database, server, user, lock, check,
+  chart, bolt, globe, mail, search, play, code, gear, wifi, phone. Use an icon when the
+  request is about a thing (data, a server, a user, security, a message), and combine
+  two icons with an arrow when it is about something moving between them.
 - A dot travels along its own d path, so give it the same d as the line it follows.
 - Use two or three colours that fit the subject and stay visible on the background.
 """
 
 
 def _post(prompt, model, timeout=300, device="auto"):
-    opts = {"temperature": 0.35, "num_ctx": 4096, "num_predict": 1200}
+    opts = {"temperature": 0.35, "num_ctx": 4096, "num_predict": 1500}
     if device == "cpu":
         opts["num_gpu"] = 0
     body = json.dumps({"model": model, "prompt": prompt, "stream": False,
