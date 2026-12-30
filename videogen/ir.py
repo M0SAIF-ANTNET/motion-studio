@@ -64,7 +64,9 @@ MOTIONS = ("float", "pulse", "spin", "drift", "orbit", "breathe")
 TRANSITIONS = ("cut", "fade", "wipeLeft", "zoom")
 TYPES = ("text", "bullets", "rect", "circle", "line", "path", "arrow", "dot", "bars", "icon")
 ICONS = ("cloud", "database", "server", "user", "lock", "check", "chart", "bolt", "globe",
-         "mail", "search", "play", "code", "gear", "wifi", "phone", "car", "flag")
+         "mail", "search", "play", "code", "gear", "wifi", "phone", "car", "flag",
+         "card", "dollar", "cart", "clock", "star", "box", "bug", "square", "circle",
+         "arrowup", "heart")
 
 
 def _num(v, lo, hi, fallback):

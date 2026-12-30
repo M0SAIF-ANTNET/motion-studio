@@ -210,8 +210,10 @@ Presets:
 - "title": a word or a short phrase revealed on its own
 - "custom": only when none of the above fits
 
-Icons you may use: cloud, database, server, user, lock, check, chart, bolt, globe,
-mail, search, play, code, gear, wifi, phone, car, flag.
+Icons you may use (use one of these exact names, never invent one): cloud, database,
+server, user, lock, check, chart, bolt, globe, mail, search, play, code, gear, wifi,
+phone, car, flag, card, dollar, cart, clock, star, box, bug, square, circle, arrowup,
+heart.
 
 Return JSON in this shape, filling only what the request needs:
 {"preset": "flow|compare|timeline|chart|grid|title|race|progress|custom",
@@ -222,6 +224,8 @@ Return JSON in this shape, filling only what the request needs:
  "values": [0.3, 0.7]}
 
 Rules: labels and caption are English, four words maximum. Two to four labels.
+Several unrelated things listed together (features, services, tools) is "grid".
+A transformation, a morph, or anything the presets do not describe is "custom".
 Pick icons that name the things in the request. For chart, give values between 0
 and 1. For progress, give "value" between 0 and 1. Do not invent things the
 request does not mention.
@@ -279,6 +283,15 @@ def plan(brief, style=None, target_seconds=None, on_note=None, model=None, devic
                 if on_note:
                     on_note(note)
                 return ir, note
+    if spec and str(spec.get("preset")).lower() == "custom":
+        # Free-form composition is the weakest path, so a template wins here.
+        name = "grid" if (spec.get("labels") or spec.get("icons")) else "title"
+        scene = presetmod.build(name, spec, style)
+        if scene:
+            ir = irmod.normalize({"title": spec.get("caption") or brief[:40],
+                                  "scenes": [scene]})
+            if ir["scenes"]:
+                return ir, ((dnote + " custom, used the " + name + " template").strip())
     raw = ""
     chain = ([model] if model else []) + [MODEL, FALLBACK]
     for model in [m for i, m in enumerate(chain) if m and m not in chain[:i]]:

@@ -266,6 +266,23 @@ ICON_SVG = {
             'M6 6l1.9 1.9M16.1 16.1L18 18M18 6l-1.9 1.9M7.9 16.1L6 18"/>',
     "wifi": '<path d="M4 9a12 12 0 0 1 16 0"/><path d="M7 12.5a8 8 0 0 1 10 0"/>'
             '<path d="M10 16a4 4 0 0 1 4 0"/><circle cx="12" cy="19.4" r="0.6"/>',
+    "card": '<rect x="3" y="6" width="18" height="12" rx="2.5"/><path d="M3 10h18"/>'
+            '<path d="M7 15h4"/>',
+    "dollar": '<circle cx="12" cy="12" r="8.5"/><path d="M12 7v10"/>'
+              '<path d="M14.5 9.2a2.8 2.8 0 0 0-2.5-1.2c-1.4 0-2.4.8-2.4 2s1 1.8 2.4 2.1 '
+              'c1.5.3 2.6 1 2.6 2.2 0 1.2-1.1 2-2.6 2a3 3 0 0 1-2.7-1.3"/>',
+    "cart": '<circle cx="9" cy="19" r="1.4"/><circle cx="17" cy="19" r="1.4"/>'
+            '<path d="M3 4h2l2.6 10h10.2L20 7H6"/>',
+    "clock": '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3.2 2"/>',
+    "star": '<path d="M12 3.6l2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.9-5.2 2.9 1-5.9L3.5 9.8l5.9-.8z"/>',
+    "box": '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5"/>'
+           '<path d="M12 12v9"/>',
+    "bug": '<rect x="7" y="8" width="10" height="11" rx="5"/><path d="M9 8V6.5a3 3 0 0 1 6 0V8"/>'
+           '<path d="M3.5 11H7M17 11h3.5M3.5 16H7M17 16h3.5"/>',
+    "square": '<rect x="5" y="5" width="14" height="14" rx="2"/>',
+    "circle": '<circle cx="12" cy="12" r="7.5"/>',
+    "arrowup": '<path d="M12 20V5"/><path d="M6 11l6-6 6 6"/>',
+    "heart": '<path d="M12 20s-7-4.3-7-9a4 4 0 0 1 7-2.6A4 4 0 0 1 19 11c0 4.7-7 9-7 9z"/>',
     "car": '<path d="M4 16.5h16"/><path d="M5.5 16.5V13l2-4h9l2 4v3.5"/>'
            '<circle cx="8" cy="17.5" r="1.6"/><circle cx="16" cy="17.5" r="1.6"/>',
     "flag": '<path d="M6 3v18"/><path d="M6 4h11l-1.8 4L17 12H6z"/>',

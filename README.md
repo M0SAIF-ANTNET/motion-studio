@@ -11,6 +11,15 @@ cloud, no API keys, no video editor.
         -> 6 second clip, arrow drawing on, dot travelling, label fading in
 ```
 
+## What it looks like
+
+All three were produced from one sentence, with no editing.
+
+| | |
+| --- | --- |
+| ![race](docs/race.gif)<br>`one vertical line in the middle and 2 cars race, the winner takes number 1` | ![flow](docs/flow.gif)<br>`data moves from a database to the cloud` |
+| ![grid](docs/grid.gif)<br>`our product: fast, secure and simple` | |
+
 ## Why it exists
 
 Most "AI video" tools either generate footage you cannot control or write free-form
