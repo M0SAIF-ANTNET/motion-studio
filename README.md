@@ -13,7 +13,13 @@ cloud, no API keys, no video editor.
 
 ## What it looks like
 
-All three were produced from one sentence, with no editing.
+![Motion Studio showcase](docs/showcase.gif)
+
+One clip, everything the engine does: icons arriving on keyframes, arrows drawing
+themselves, data travelling along them, bars growing, a badge landing, and a camera
+that pushes in the whole time.
+
+Each of these was produced from one sentence, with no editing.
 
 | | |
 | --- | --- |

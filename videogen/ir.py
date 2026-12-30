@@ -296,7 +296,7 @@ def normalize(ir):
         tr = str(raw.get("transition") or "cut")
         sc["transition"] = tr if tr in TRANSITIONS else "cut"
         els = []
-        for r in (raw.get("elements") or [])[:10]:
+        for r in (raw.get("elements") or [])[:16]:
             if not isinstance(r, dict):
                 continue
             e = dict(ELEMENT_DEFAULTS)
