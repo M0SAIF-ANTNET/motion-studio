@@ -23,7 +23,7 @@ Each of these was produced from one sentence, with no editing.
 
 | | |
 | --- | --- |
-| ![race](docs/race.gif)<br>`one vertical line in the middle and 2 cars race, the winner takes number 1` | ![flow](docs/flow.gif)<br>`data moves from a database to the cloud` |
+| ![race](docs/race.gif)<br>`one vertical line in the middle and 2 cars race, the winner takes number 1` | ![morph](docs/morph.gif)<br>`a circle morphs into a star, words typing in` |
 | ![grid](docs/grid.gif)<br>`our product: fast, secure and simple` | |
 
 ## Why it exists
@@ -50,10 +50,11 @@ The result is a clip short enough to drop into a real video, which is the point.
 | `circle`, `rect` | Shapes, with scale, pulse, drift, orbit, float or breathe motion |
 | `line` | A rule, drawn on |
 | `icon` | Line icons for concepts: cloud, database, server, user, lock, check, chart, bolt, globe, mail, search, play, code, gear, wifi, phone |
+| `morph` | One shape turning into another, point by point |
 | `counter` | A number counting up, with a suffix |
 | `ring` | A progress ring drawn by stroke-dashoffset |
 | `particles` | A drifting field of dots, for depth |
-| `text` | A short label. Four words, not a paragraph |
+| `text` | A short label, with `effect`: typewriter, words, or sweep |
 
 Every element can also take a **keyframe list**, which is what makes the motion feel
 designed rather than mechanical:
@@ -180,6 +181,9 @@ path, frames = render.render(ir, "out/clip.mp4")
   Paths and arrows draw themselves on, dots travel along a path, bars grow.
 - **Keyframes and camera** — per-element keyframes with easing and overshoot, plus a
   scene camera.
+- **Morph and text effects** — shapes interpolate point by point (circle, square,
+  triangle, star, hexagon, diamond), and text can type itself, arrive word by word, or
+  catch a sweeping highlight.
 - **Transparent export** — ProRes 4444 `.mov` with alpha, plus a checkbox in the GUI
   that strips the background from every scene.
 - **More presets and elements** — lower_third, counter, callout and equalizer, plus

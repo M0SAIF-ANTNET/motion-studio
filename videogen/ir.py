@@ -46,6 +46,9 @@ ELEMENT_DEFAULTS = {
     "suffix": "",
     "value": 0.7,
     "count": 22,
+    "shape": "circle",
+    "shape_to": "square",
+    "effect": "",
     "rotate": 0.0,
 }
 
@@ -64,11 +67,13 @@ SCENE_DEFAULTS = {
 
 ANIMS = ("fadeUp", "fadeIn", "scaleIn", "slideRight", "slideLeft", "wipeUp", "none")
 EASES = ("linear", "in", "out", "inout", "back")
+MORPH_SHAPES = ("circle", "square", "triangle", "star", "hexagon", "diamond")
+TEXT_EFFECTS = ("typewriter", "words", "sweep")
 EXITS = ("fadeOut", "slideOutUp", "slideOutLeft", "scaleOut", "wipeOut")
 MOTIONS = ("float", "pulse", "spin", "drift", "orbit", "breathe")
 TRANSITIONS = ("cut", "fade", "wipeLeft", "zoom")
 TYPES = ("text", "bullets", "rect", "circle", "line", "path", "arrow", "dot", "bars",
-         "icon", "counter", "ring", "particles")
+         "icon", "counter", "ring", "particles", "morph")
 ICONS = ("cloud", "database", "server", "user", "lock", "check", "chart", "bolt", "globe",
          "mail", "search", "play", "code", "gear", "wifi", "phone", "car", "flag",
          "card", "dollar", "cart", "clock", "star", "box", "bug", "square", "circle",
@@ -98,7 +103,7 @@ def _motionize(scenes):
         if not els:
             continue
         shapes = [e for e in els if e["type"] in ("circle", "line", "rect")]
-        drawing = any(e["type"] in ("path", "arrow", "dot", "bars", "icon", "counter", "ring", "particles") for e in els)
+        drawing = any(e["type"] in ("path", "arrow", "dot", "bars", "icon", "counter", "ring", "particles", "morph") for e in els)
         keyed = any(e.get("keys") for e in els)
         if not drawing and not keyed and not any(e["motion"] for e in els):
             targets = shapes[:2] or [e for e in els if e["type"] == "text"][:1]
@@ -143,7 +148,7 @@ def _legible(scenes):
         for e in sc["elements"]:
             if e["type"] in ("circle", "rect", "line"):
                 e["color"] = accent
-            elif e["type"] in ("path", "arrow", "dot", "bars", "icon", "counter", "ring", "particles") and _contrast(e["color"], bg) < 2.5:
+            elif e["type"] in ("path", "arrow", "dot", "bars", "icon", "counter", "ring", "particles", "morph") and _contrast(e["color"], bg) < 2.5:
                 e["color"] = "#1d4ed8" if light_bg else "#7dd3fc"
         for e in sc["elements"]:
             if e["type"] in ("text", "bullets") and _contrast(e["color"], bg) < 3.0:
@@ -170,7 +175,7 @@ def _layout(scenes):
             continue
         texts = [e for e in els if e["type"] in ("text", "bullets")]
         shapes = [e for e in els if e["type"] in ("circle", "rect", "line")]
-        graphics = [e for e in els if e["type"] in ("path", "arrow", "dot", "bars", "icon", "counter", "ring", "particles")]
+        graphics = [e for e in els if e["type"] in ("path", "arrow", "dot", "bars", "icon", "counter", "ring", "particles", "morph")]
         ys, (sx, sy) = _TPL[i % len(_TPL)]
         zoom = max([c.get("zoom", 1.0) for c in sc.get("camera") or []] or [1.0])
         safe_top = 0.10 if zoom <= 1.12 else 0.20
@@ -351,6 +356,18 @@ def normalize(ir):
                     e["h"] = 1.0
                 e["stroke"] = _num(r.get("stroke"), 1.0, 20.0, 4.0)
                 e["size"] = int(_num(r.get("size"), 4.0, 60.0, 14))
+            if e["type"] == "morph":
+                f = str(r.get("from") or "circle").lower()
+                t2 = str(r.get("to") or "square").lower()
+                e["shape"] = f if f in MORPH_SHAPES else "circle"
+                e["shape_to"] = t2 if t2 in MORPH_SHAPES else "square"
+                if not r.get("w"):
+                    e["w"] = 0.22
+                if not r.get("h"):
+                    e["h"] = 0.39
+            if e["type"] in ("text", "bullets"):
+                eff = str(r.get("effect") or "").lower()
+                e["effect"] = eff if eff in TEXT_EFFECTS else ""
             if e["type"] == "counter":
                 e["from"] = _num(r.get("from"), -1e9, 1e9, 0.0)
                 e["to"] = _num(r.get("to"), -1e9, 1e9, 100.0)

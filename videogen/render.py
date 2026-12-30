@@ -71,6 +71,9 @@ HTML = """<!doctype html>
   .p{position:absolute;width:3px;height:3px;border-radius:50%;
      background:currentColor;opacity:.5}
   .num{font-variant-numeric:tabular-nums}
+  .fx-sweep{background:linear-gradient(100deg,transparent 35%,rgba(125,211,252,.35) 50%,
+     transparent 65%);background-size:250% 100%;background-repeat:no-repeat}
+  .w{opacity:0}
   .dot{position:absolute;left:0;top:0;border-radius:50%;
        transform:translate(-50%,-50%);opacity:0}
 </style></head><body>
@@ -242,6 +245,37 @@ function extra2(el, node, t){
   }
 }
 
+function extra3(el, node, t){
+  if (el.type === 'morph'){
+    const poly = node.querySelector('.morph');
+    if (!poly) return;
+    const a = JSON.parse(poly.dataset.a || '[]');
+    const b = JSON.parse(poly.dataset.b || '[]');
+    const p = Math.max(0, Math.min(1, (t - (el.delay || 0)) / Math.max(0.2, el.dur || 1)));
+    const q = easeName(p, 'inout');
+    let out = '';
+    for (let i = 0; i < a.length; i++){
+      const x = a[i][0] + (b[i][0] - a[i][0]) * q;
+      const y = a[i][1] + (b[i][1] - a[i][1]) * q;
+      out += x.toFixed(2) + ',' + y.toFixed(2) + ' ';
+    }
+    poly.setAttribute('points', out);
+  } else if (el.effect === 'typewriter'){
+    const full = node.dataset.full || (node.dataset.full = node.textContent);
+    const p = Math.max(0, Math.min(1, (t - (el.delay || 0)) / Math.max(0.2, el.dur || 1)));
+    node.textContent = full.slice(0, Math.round(full.length * p));
+  } else if (el.effect === 'words'){
+    const ws = node.querySelectorAll('.w');
+    for (let i = 0; i < ws.length; i++){
+      const p = Math.max(0, Math.min(1, (t - (el.delay || 0) - i * 0.18) / 0.35));
+      ws[i].style.opacity = String(easeName(p, 'out'));
+    }
+  } else if (el.effect === 'sweep'){
+    const p = Math.max(0, Math.min(1, (t - (el.delay || 0)) / Math.max(0.4, el.dur || 1)));
+    node.style.backgroundPosition = (120 - 120 * p) + '% 0';
+  }
+}
+
 function renderAt(ms){
   const t = ms / 1000;
   let acc = 0;
@@ -266,6 +300,7 @@ function renderAt(ms){
       els[k].style.transform = tf;
       extra(el, els[k], local);
       extra2(el, els[k], local);
+      extra3(el, els[k], local);
       els[k].style.opacity = String(op);
     }
     acc += sc.duration;
@@ -356,6 +391,60 @@ def _alpha(c, a):
     r, g, b = _rgb(c)
     return "rgba(%d,%d,%d,%.2f)" % (r, g, b, a)
 
+
+
+MORPH_N = 48
+import math as _math
+
+
+def _shape_points(name, n=MORPH_N):
+    pts = []
+    for i in range(n):
+        a = 2 * _math.pi * i / n - _math.pi / 2
+        if name == "circle":
+            r = 1.0
+        elif name == "square":
+            # point on a square of half-size 1, sampled by angle
+            ca, sa = abs(_math.cos(a)), abs(_math.sin(a))
+            r = 1.0 / max(ca, sa)
+        elif name == "triangle":
+            k = 3
+            seg = (i * k / n) % 1.0
+            ang = 2 * _math.pi * (int(i * k / n) / k) - _math.pi / 2
+            nxt = ang + 2 * _math.pi / k
+            p0 = (_math.cos(ang), _math.sin(ang))
+            p1 = (_math.cos(nxt), _math.sin(nxt))
+            x = p0[0] + (p1[0] - p0[0]) * seg
+            y = p0[1] + (p1[1] - p0[1]) * seg
+            pts.append((50 + 44 * x, 50 + 44 * y))
+            continue
+        elif name == "star":
+            k = 5
+            ang = 2 * _math.pi * i / n - _math.pi / 2
+            wob = 0.62 + 0.38 * _math.cos(k * (ang + _math.pi / 2))
+            r = wob
+        elif name == "hexagon":
+            k = 6
+            seg = (i * k / n) % 1.0
+            ang = 2 * _math.pi * (int(i * k / n) / k) - _math.pi / 2
+            nxt = ang + 2 * _math.pi / k
+            p0 = (_math.cos(ang), _math.sin(ang))
+            p1 = (_math.cos(nxt), _math.sin(nxt))
+            x = p0[0] + (p1[0] - p0[0]) * seg
+            y = p0[1] + (p1[1] - p0[1]) * seg
+            pts.append((50 + 44 * x, 50 + 44 * y))
+            continue
+        elif name == "diamond":
+            ca, sa = abs(_math.cos(a)), abs(_math.sin(a))
+            r = 1.0 / max(ca, sa)
+        else:
+            r = 1.0
+        pts.append((50 + 44 * r * _math.cos(a), 50 + 44 * r * _math.sin(a)))
+    return [[round(x, 2), round(y, 2)] for x, y in pts]
+
+
+SHAPE_POINTS = {n: _shape_points(n) for n in ("circle", "square", "triangle", "star",
+                                             "hexagon", "diamond")}
 
 
 def _bg_css(bg):
@@ -454,6 +543,18 @@ def _stage_html(ir):
                       % (e["x"] * 100, e["y"] * 100, e["w"] * 100, e["h"] * 100, e["color"]))
                 dots = "".join('<i class="p" data-i="%d"></i>' % k for k in range(e["count"]))
                 els.append('<div class="el" style="%s">%s</div>' % (st, dots))
+            elif e["type"] == "morph":
+                st = ("left:%.4f%%;top:%.4f%%;width:%.1f%%;height:%.1f%%;color:%s;"
+                      % (e["x"] * 100, e["y"] * 100, e["w"] * 100, e["h"] * 100, e["color"]))
+                a_pts = SHAPE_POINTS.get(e["shape"], SHAPE_POINTS["circle"])
+                b_pts = SHAPE_POINTS.get(e["shape_to"], SHAPE_POINTS["square"])
+                inner = ('<svg viewBox="0 0 100 100" preserveAspectRatio="none" '
+                         'style="width:100%%;height:100%%;overflow:visible">'
+                         '<polygon class="morph" data-a=\'%s\' data-b=\'%s\' '
+                         'points="" fill="%s" style="filter:drop-shadow(0 10px 30px %s)"/></svg>'
+                         % (json.dumps(a_pts), json.dumps(b_pts), e["color"],
+                            _alpha(_darken(e["color"], 0.5), 0.5)))
+                els.append('<div class="el" style="%s">%s</div>' % (st, inner))
             elif e["type"] == "icon":
                 st = ("left:%.4f%%;top:%.4f%%;width:%.1f%%;height:%.1f%%;color:%s;"
                       % (e["x"] * 100, e["y"] * 100, e["w"] * 100, e["h"] * 100, e["color"]))
@@ -495,7 +596,13 @@ def _stage_html(ir):
                     inner = svg_open + rects + "</svg>"
                 els.append('<div class="el" style="%s">%s</div>' % (st, inner))
             else:
-                els.append('<div class="el" style="%s">%s</div>' % (common, _esc(e["text"])))
+                txt = _esc(e["text"])
+                if e.get("effect") == "words":
+                    words = "".join('<span class="w">%s</span> ' % w for w in txt.split())
+                    txt = words
+                els.append('<div class="el%s" style="%s" data-effect="%s">%s</div>'
+                           % (" fx-" + e["effect"] if e.get("effect") else "",
+                              common, e.get("effect") or "", txt))
         parts.append('<div class="scene" id="sc%d" style="%s">%s</div>'
                      % (i, _bg_css(sc.get("bg")), "".join(els)))
     return "".join(parts)
