@@ -1,0 +1,306 @@
+# -*- coding: utf-8 -*-
+"""Render a scene description to mp4.
+
+The description becomes one HTML page whose animation is driven by a JS
+function, renderAt(ms). Frames are captured through the DevTools protocol from
+the Brave window that is already running, then joined with ffmpeg. No new
+dependencies, and the result is frame-exact because nothing runs in real time.
+"""
+import base64
+import importlib.machinery
+import importlib.util
+import json
+import os
+import subprocess
+import tempfile
+import time
+
+BROWSE = os.path.expanduser("~/.local/bin/roboos-browse")
+
+
+CDP_PORT = 9223
+PROFILE = os.path.expanduser("~/snap/brave/common/videogen-profile")
+
+
+def _cdp_up():
+    import urllib.request
+    try:
+        with urllib.request.urlopen("http://127.0.0.1:%d/json/version" % CDP_PORT, timeout=3) as r:
+            return r.status == 200
+    except Exception:
+        return False
+
+
+def ensure_browser():
+    """A headless Brave of our own, so rendering never touches his browsing."""
+    if _cdp_up():
+        return True
+    os.makedirs(PROFILE, exist_ok=True)
+    subprocess.Popen(
+        ["/snap/bin/brave", "--headless=new", "--no-first-run", "--no-default-browser-check",
+         "--disable-gpu", "--remote-debugging-port=%d" % CDP_PORT,
+         "--user-data-dir=%s" % PROFILE, "about:blank"],
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    for _ in range(30):
+        time.sleep(0.5)
+        if _cdp_up():
+            return True
+    return False
+
+
+def _browse_mod():
+    os.environ["ROBOOS_CDP_PORT"] = str(CDP_PORT)
+    spec = importlib.util.spec_from_loader(
+        "rb", importlib.machinery.SourceFileLoader("rb", BROWSE))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+HTML = """<!doctype html>
+<html><head><meta charset="utf-8">
+<style>
+  html,body{margin:0;padding:0;background:#000;overflow:hidden}
+  #back{position:absolute;inset:0;background:#000}
+  #stage{position:relative;width:__W__px;height:__H__px;overflow:hidden;
+         font-family:'Noto Sans Arabic','DejaVu Sans',sans-serif}
+  .scene{position:absolute;inset:0;display:none}
+  .el{position:absolute;transform:translate(-50%,-50%);white-space:pre-wrap;
+      line-height:1.25;opacity:0}
+  .bul{display:flex;gap:.5em;align-items:baseline}
+  .dot{position:absolute;left:0;top:0;border-radius:50%;
+       transform:translate(-50%,-50%);opacity:0}
+</style></head><body>
+<div id="back"></div>
+<div id="stage">__STAGE__</div>
+<script>
+const DATA = __DATA__;
+const ease = p => p <= 0 ? 0 : p >= 1 ? 1 : 1 - Math.pow(1 - p, 3);
+const easeOut = p => p <= 0 ? 0 : p >= 1 ? 1 : 1 - Math.pow(1 - p, 2.2);
+function styleFor(el, p, t){
+  const a = el.anim, q = ease(p);
+  let tf = 'translate(-50%,-50%)', op = q;
+  if (a === 'fadeUp') tf += ' translateY(' + (1 - q) * 34 + 'px)';
+  else if (a === 'scaleIn') tf += ' scale(' + (0.9 + 0.1 * q) + ')';
+  else if (a === 'slideRight') tf += ' translateX(' + (1 - q) * -70 + 'px)';
+  else if (a === 'slideLeft') tf += ' translateX(' + (1 - q) * 70 + 'px)';
+  else if (a === 'wipeUp') { tf += ' translateY(' + (1 - q) * 20 + 'px)'; }
+  else if (a === 'none') op = 1;
+  // continuous motion, independent of the entrance
+  const amp = (el.motion_amp || 0.02);
+  const m = el.motion;
+  if (m === 'float') tf += ' translateY(' + Math.sin(t * 1.7) * amp * 120 + 'px)';
+  else if (m === 'breathe') tf += ' scale(' + (1 + Math.sin(t * 1.2) * amp) + ')';
+  else if (m === 'pulse') tf += ' scale(' + (1 + Math.abs(Math.sin(t * 2.4)) * amp) + ')';
+  else if (m === 'spin') tf += ' rotate(' + (t * (el.rotate || 40)) + 'deg)';
+  else if (m === 'drift') tf += ' translateX(' + (Math.sin(t * 0.6) * amp * 200) + 'px)';
+  else if (m === 'orbit') tf += ' translate(' + (Math.cos(t * 1.1) * amp * 200) + 'px,' +
+                                   (Math.sin(t * 1.1) * amp * 200) + 'px)';
+  if (el.rotate && m !== 'spin') tf += ' rotate(' + el.rotate + 'deg)';
+  // exit
+  if (el.exit && el.exit_at >= 0 && t >= el.exit_at){
+    const e = easeOut((t - el.exit_at) / Math.max(0.15, el.dur));
+    op = Math.min(op, 1 - e);
+    if (el.exit === 'slideOutUp') tf += ' translateY(' + (-60 * e) + 'px)';
+    if (el.exit === 'slideOutLeft') tf += ' translateX(' + (-90 * e) + 'px)';
+    if (el.exit === 'scaleOut') tf += ' scale(' + (1 - 0.18 * e) + ')';
+  }
+  return [tf, op];
+}
+function sceneStyle(tr, local, dur){
+  if (tr === 'fade') return {opacity: Math.min(1, local / 0.45)};
+  if (tr === 'zoom') return {transform: 'scale(' + (1.06 - 0.06 * Math.min(1, local / 0.5)) + ')'};
+  if (tr === 'wipeLeft') return {clipPath: 'inset(0 ' + (100 - Math.min(100, local / 0.5 * 100)) + '% 0 0)'};
+  return {};
+}
+function extra(el, node, t){
+  const p = Math.max(0, Math.min(1, (t - el.delay) / Math.max(0.05, el.dur)));
+  const q = ease(p);
+  const svg = node.querySelector('svg');
+  if (el.type === 'path' || el.type === 'arrow'){
+    if (!svg) return;
+    const pa = svg.querySelector('path.draw');
+    if (!pa) return;
+    if (pa.__L === undefined) pa.__L = pa.getTotalLength();
+    const L = pa.__L;
+    pa.style.strokeDasharray = L;
+    pa.style.strokeDashoffset = L * (1 - q);
+    const head = svg.querySelector('polygon');
+    if (head){
+      const tip = pa.getPointAtLength(L * Math.max(0.001, q));
+      const back = pa.getPointAtLength(Math.max(0, L * q - 1));
+      const ang = Math.atan2(tip.y - back.y, tip.x - back.x) * 180 / Math.PI;
+      head.setAttribute('transform', 'translate(' + tip.x + ',' + tip.y + ') rotate(' + ang + ')');
+      head.style.opacity = q > 0.08 ? '1' : '0';
+    }
+  } else if (el.type === 'dot'){
+    if (!svg) return;
+    const pa = svg.querySelector('path');
+    const dot = node.querySelector('.dot');
+    if (!pa || !dot) return;
+    if (pa.__L === undefined) pa.__L = pa.getTotalLength();
+    const pt = pa.getPointAtLength(pa.__L * q);
+    dot.style.left = pt.x + '%';
+    dot.style.top = pt.y + '%';
+    dot.style.opacity = '1';
+  } else if (el.type === 'bars'){
+    if (!svg) return;
+    const rects = svg.querySelectorAll('rect.bar');
+    for (let i = 0; i < rects.length; i++){
+      const r = rects[i];
+      const full = +r.dataset.full;
+      const d = Math.max(0, Math.min(1, (p - i * 0.12) / 0.6));
+      const h = full * d;
+      r.setAttribute('height', h);
+      r.setAttribute('y', 100 - h);
+    }
+  }
+}
+function renderAt(ms){
+  const t = ms / 1000;
+  let acc = 0;
+  for (let i = 0; i < DATA.scenes.length; i++){
+    const sc = DATA.scenes[i];
+    const node = document.getElementById('sc' + i);
+    const local = t - acc;
+    const active = local >= 0 && local < sc.duration;
+    node.style.display = active ? 'block' : 'none';
+    document.getElementById('back').style.background = sc.background;
+    if (!active){ acc += sc.duration; continue; }
+    const st = sceneStyle(sc.transition || 'cut', local, sc.duration);
+    node.style.opacity = st.opacity === undefined ? '1' : String(st.opacity);
+    node.style.transform = st.transform || 'none';
+    node.style.clipPath = st.clipPath || 'none';
+    const els = node.querySelectorAll('.el');
+    for (let k = 0; k < els.length; k++){
+      const el = sc.elements[k];
+      const p = (local - el.delay) / Math.max(0.05, el.dur);
+      const [tf, op] = styleFor(el, p, local);
+      els[k].style.transform = tf;
+      extra(el, els[k], local);
+      els[k].style.opacity = String(op);
+    }
+    acc += sc.duration;
+  }
+}
+window.renderAt = renderAt;
+renderAt(0);
+</script></body></html>
+"""
+
+
+def _stage_html(ir):
+    parts = []
+    for i, sc in enumerate(ir["scenes"]):
+        els = []
+        for e in sc["elements"]:
+            common = ("left:%.4f%%;top:%.4f%%;color:%s;font-size:%dpx;font-weight:%s;"
+                      "text-align:%s;" % (e["x"] * 100, e["y"] * 100, e["color"],
+                                          e["size"], e["weight"], e["align"]))
+            if e["type"] in ("text", "bullets"):
+                common += "width:84%;"
+            if e["type"] == "bullets":
+                items = "".join(
+                    '<div class="bul"><span style="color:%s">•</span><span>%s</span></div>'
+                    % (e["color"], _esc(x)) for x in (e["items"] or []))
+                els.append('<div class="el" style="%s">%s</div>' % (common, items))
+            elif e["type"] in ("rect", "circle"):
+                shape = ("border-radius:50%;" if e["type"] == "circle"
+                         else "border-radius:12px;")
+                els.append('<div class="el" style="%s;width:%.1f%%;height:%.1f%%;'
+                           'background:%s;%s"></div>'
+                           % (common, e["w"] * 100, e["h"] * 100, e["color"], shape))
+            elif e["type"] == "line":
+                els.append('<div class="el" style="%s;width:%.1f%%;height:4px;'
+                           'background:%s;border-radius:2px"></div>'
+                           % (common, e["w"] * 100, e["color"]))
+            elif e["type"] in ("path", "arrow", "dot", "bars"):
+                u = 100.0 / max(1, ir["width"])
+                sw = max(0.2, e["stroke"] * u)
+                st = ("left:%.4f%%;top:%.4f%%;width:%.1f%%;height:%.1f%%;color:%s;"
+                      % (e["x"] * 100, e["y"] * 100, e["w"] * 100, e["h"] * 100, e["color"]))
+                svg_open = ('<svg viewBox="0 0 100 100" preserveAspectRatio="none" '
+                            'style="width:100%;height:100%;overflow:visible">')
+                if e["type"] in ("path", "arrow"):
+                    hs = max(1.5, sw * 3.2)
+                    head = ('<polygon points="0,%.2f %.2f,0 0,%.2f" fill="%s" style="opacity:0"/>'
+                            % (-hs, hs * 2.0, hs, e["color"])) if e["type"] == "arrow" else ""
+                    inner = (svg_open + '<path class="draw" d="%s" fill="none" stroke="%s" '
+                             'stroke-width="%.2f" stroke-linecap="round" stroke-linejoin="round"/>%s</svg>'
+                             % (_esc(e["d"]), e["color"], sw, head))
+                elif e["type"] == "dot":
+                    inner = (svg_open + '<path d="%s" fill="none" stroke="%s" stroke-opacity="0.18" '
+                             'stroke-width="%.2f"/></svg>'
+                             '<div class="dot" style="width:%dpx;height:%dpx;background:%s"></div>'
+                             % (_esc(e["d"]), e["color"], sw * 0.6, e["size"], e["size"], e["color"]))
+                else:
+                    vals = e["items"] or [0.5]
+                    n = len(vals)
+                    bw = 78.0 / n
+                    rects = "".join(
+                        '<rect class="bar" data-full="%.1f" x="%.1f" y="100" width="%.1f" '
+                        'height="0" fill="%s" rx="1.5"/>'
+                        % (v * 92.0, 6 + i * bw, bw * 0.60, e["color"])
+                        for i, v in enumerate(vals))
+                    inner = svg_open + rects + "</svg>"
+                els.append('<div class="el" style="%s">%s</div>' % (st, inner))
+            else:
+                els.append('<div class="el" style="%s">%s</div>' % (common, _esc(e["text"])))
+        parts.append('<div class="scene" id="sc%d" style="background:%s">%s</div>'
+                     % (i, sc["background"], "".join(els)))
+    return "".join(parts)
+
+
+def _esc(s):
+    return (str(s).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"))
+
+
+def build_html(ir):
+    return (HTML.replace("__W__", str(ir["width"]))
+                .replace("__H__", str(ir["height"]))
+                .replace("__STAGE__", _stage_html(ir))
+                .replace("__DATA__", json.dumps({"scenes": ir["scenes"]}, ensure_ascii=False)))
+
+
+def _capture(ir, frames_dir, progress=None):
+    if not ensure_browser():
+        raise RuntimeError("could not start the headless browser")
+    rb = _browse_mod()
+    path = os.path.expanduser("~/snap/brave/common/videogen.html")
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(build_html(ir))
+    rb.new_tab("file://" + path)
+    time.sleep(1.2)
+    ws = rb.WS(rb.page_ws())
+    ws.call("Page.enable")
+    ws.call("Runtime.enable")
+    ws.call("Emulation.setDeviceMetricsOverride",
+            {"width": ir["width"], "height": ir["height"],
+             "deviceScaleFactor": 1, "mobile": False})
+    fps = ir["fps"]
+    total = int(round(sum(s["duration"] for s in ir["scenes"]) * fps))
+    for n in range(total):
+        ms = int(n * 1000.0 / fps)
+        ws.call("Runtime.evaluate", {"expression": "renderAt(%d)" % ms})
+        shot = ws.call("Page.captureScreenshot", {"format": "png"})
+        data = shot.get("data")
+        if not data:
+            continue
+        with open(os.path.join(frames_dir, "f%05d.png" % n), "wb") as f:
+            f.write(base64.b64decode(data))
+        if progress and n % 30 == 0:
+            progress(n, total)
+    rb.close_tab()
+    return total
+
+
+def render(ir, out_path, progress=None):
+    frames_dir = tempfile.mkdtemp(prefix="vg-frames-")
+    total = _capture(ir, frames_dir, progress)
+    cmd = ["ffmpeg", "-y", "-loglevel", "error", "-framerate", str(ir["fps"]),
+           "-i", os.path.join(frames_dir, "f%05d.png"),
+           "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "20", out_path]
+    r = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
+    if r.returncode != 0:
+        raise RuntimeError("ffmpeg failed: " + (r.stderr or "")[-400:])
+    return out_path, total

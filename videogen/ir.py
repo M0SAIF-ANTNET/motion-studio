@@ -1,0 +1,281 @@
+# -*- coding: utf-8 -*-
+"""The scene description the model is allowed to write.
+
+A video is a list of scenes; a scene is a background plus a list of elements.
+Everything is in fractions of the frame (0..1), so the same description renders
+at any resolution.
+"""
+import copy
+import re
+
+DEFAULT = {
+    "title": "Untitled",
+    "width": 1280,
+    "height": 720,
+    "fps": 30,
+    "scenes": [],
+}
+
+ELEMENT_DEFAULTS = {
+    "type": "text",
+    "text": "",
+    "items": [],
+    "x": 0.5,
+    "y": 0.5,
+    "size": 56,
+    "color": "#ffffff",
+    "w": 0.6,
+    "h": 0.2,
+    "weight": "bold",
+    "align": "center",
+    "anim": "fadeUp",
+    "delay": 0.0,
+    "dur": 0.7,
+    "exit": "",
+    "exit_at": -1.0,
+    "motion": "",
+    "motion_amp": 0.02,
+    "d": "",
+    "stroke": 4,
+    "size": 56,
+    "travel": 0.0,
+    "rotate": 0.0,
+}
+
+SCENE_DEFAULTS = {
+    "duration": 4.0,
+    "background": "#0b0d12",
+    "transition": "cut",
+    "elements": [],
+}
+
+ANIMS = ("fadeUp", "fadeIn", "scaleIn", "slideRight", "slideLeft", "wipeUp", "none")
+EXITS = ("fadeOut", "slideOutUp", "slideOutLeft", "scaleOut", "wipeOut")
+MOTIONS = ("float", "pulse", "spin", "drift", "orbit", "breathe")
+TRANSITIONS = ("cut", "fade", "wipeLeft", "zoom")
+TYPES = ("text", "bullets", "rect", "circle", "line", "path", "arrow", "dot", "bars")
+
+
+def _num(v, lo, hi, fallback):
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        return fallback
+    return max(lo, min(hi, f))
+
+
+_TR_ROT = ("fade", "wipeLeft", "zoom", "cut")
+
+
+def _motionize(scenes):
+    """Guarantee motion graphics: every scene moves, transitions vary."""
+    if not scenes:
+        return
+    if len({s["transition"] for s in scenes}) == 1 and scenes[0]["transition"] == "cut":
+        for i, s in enumerate(scenes):
+            s["transition"] = _TR_ROT[i % len(_TR_ROT)]
+    for i, sc in enumerate(scenes):
+        els = sc["elements"]
+        if not els:
+            continue
+        shapes = [e for e in els if e["type"] in ("circle", "line", "rect")]
+        drawing = any(e["type"] in ("path", "arrow", "dot", "bars") for e in els)
+        if not drawing and not any(e["motion"] for e in els):
+            targets = shapes[:2] or [e for e in els if e["type"] == "text"][:1]
+            for j, e in enumerate(targets):
+                if e["type"] in ("circle", "rect"):
+                    e["motion"] = ("breathe", "drift", "float", "pulse")[(i + j) % 4]
+                elif e["type"] == "line":
+                    e["motion"] = "drift"
+                else:
+                    e["motion"] = "float"
+                e["motion_amp"] = max(e["motion_amp"], 0.03)
+        if not any(e["exit"] for e in els):
+            for j, e in enumerate(shapes[:2]):
+                e["exit"] = ("fadeOut", "scaleOut", "slideOutUp", "slideOutLeft")[(i + j) % 4]
+                e["exit_at"] = max(1.0, sc["duration"] - 0.8 - 0.4 * j)
+
+
+def _lum(hexcolor):
+    h = hexcolor.lstrip("#")
+    if len(h) == 3:
+        h = "".join(c * 2 for c in h)
+    try:
+        r, g, b = (int(h[i:i + 2], 16) / 255.0 for i in (0, 2, 4))
+    except (ValueError, IndexError):
+        return 0.0
+    f = lambda c: c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4
+    return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b)
+
+
+def _contrast(a, b):
+    la, lb = _lum(a), _lum(b)
+    hi, lo = max(la, lb), min(la, lb)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+def _legible(scenes):
+    """Text must be readable on the background it sits on, and drawn above shapes."""
+    for sc in scenes:
+        bg = sc["background"]
+        light_bg = _lum(bg) > 0.5
+        accent = "#c7d2fe" if light_bg else "#1e3a8a"
+        for e in sc["elements"]:
+            if e["type"] in ("circle", "rect", "line"):
+                e["color"] = accent
+            elif e["type"] in ("path", "arrow", "dot", "bars") and _contrast(e["color"], bg) < 2.5:
+                e["color"] = "#1d4ed8" if light_bg else "#7dd3fc"
+        for e in sc["elements"]:
+            if e["type"] in ("text", "bullets") and _contrast(e["color"], bg) < 3.0:
+                e["color"] = "#0f172a" if light_bg else "#f8fafc"
+        # shapes first, words on top
+        sc["elements"].sort(key=lambda e: 0 if e["type"] in ("rect", "circle", "line") else 1)
+
+
+# Proven compositions. The model writes words; the frame gets composed here so
+# text never sits in a corner with the rest of the frame empty.
+_TPL = (
+    # (text ys, shape anchor)
+    ((0.44, 0.60), (0.84, 0.22)),
+    ((0.42, 0.58), (0.16, 0.80)),
+    ((0.52, 0.68), (0.80, 0.24)),
+    ((0.38, 0.54), (0.50, 0.86)),
+)
+
+
+def _layout(scenes):
+    for i, sc in enumerate(scenes):
+        els = sc["elements"]
+        if not els:
+            continue
+        texts = [e for e in els if e["type"] in ("text", "bullets")]
+        shapes = [e for e in els if e["type"] in ("circle", "rect", "line")]
+        graphics = [e for e in els if e["type"] in ("path", "arrow", "dot", "bars")]
+        ys, (sx, sy) = _TPL[i % len(_TPL)]
+        for j, e in enumerate(texts):
+            e["align"] = "center"
+            e["x"] = 0.5
+            if graphics:
+                e["y"] = 0.10 + 0.11 * j
+                e["size"] = min(e["size"], 40)
+            else:
+                e["y"] = ys[j] if j < len(ys) else min(0.9, ys[-1] + 0.13 * (j - len(ys) + 1))
+            if e["type"] == "bullets":
+                e["align"] = "left"
+                e["x"] = 0.5
+            if j == 0:
+                e["size"] = min(e["size"], 84)
+            else:
+                e["size"] = min(e["size"], 44)
+        for g in graphics:
+            g["x"] = _num(g["x"], 0.12, 0.88, 0.5)
+            g["y"] = _num(g["y"], 0.12, 0.88, 0.5)
+        for k, sh in enumerate(shapes):
+            if graphics:
+                sh["x"] = _num(sh["x"], 0.05, 0.95, 0.5)
+                sh["y"] = _num(sh["y"], 0.05, 0.95, 0.5)
+                continue
+            if sh["type"] == "line":
+                first = texts[0] if texts else None
+                sh["x"] = 0.5
+                sh["y"] = (first["y"] + 0.085) if first else sy
+                sh["w"] = min(sh["w"], 0.26)
+                sh["h"] = 0.004
+            else:
+                sh["x"] = sx
+                sh["y"] = sy if k == 0 else min(0.92, sy + 0.16)
+                sh["w"] = min(max(sh["w"], 0.10), 0.18)
+                sh["h"] = min(max(sh["h"], 0.10), 0.20)
+
+
+def normalize(ir):
+    """Coerce anything the model produced into a renderable description."""
+    out = copy.deepcopy(DEFAULT)
+    if not isinstance(ir, dict):
+        return out
+    out["title"] = str(ir.get("title") or "Untitled")[:120]
+    out["width"] = int(_num(ir.get("width"), 320, 3840, 1280))
+    out["height"] = int(_num(ir.get("height"), 240, 2160, 720))
+    out["fps"] = int(_num(ir.get("fps"), 10, 60, 30))
+    scenes = []
+    for raw in (ir.get("scenes") or [])[:12]:
+        if not isinstance(raw, dict):
+            continue
+        sc = dict(SCENE_DEFAULTS)
+        sc["duration"] = _num(raw.get("duration"), 1.0, 30.0, 4.0)
+        bg = str(raw.get("background") or "#0b0d12")
+        sc["background"] = bg if bg.startswith("#") else "#0b0d12"
+        tr = str(raw.get("transition") or "cut")
+        sc["transition"] = tr if tr in TRANSITIONS else "cut"
+        els = []
+        for r in (raw.get("elements") or [])[:10]:
+            if not isinstance(r, dict):
+                continue
+            e = dict(ELEMENT_DEFAULTS)
+            t = str(r.get("type") or "text").lower()
+            e["type"] = t if t in TYPES else "text"
+            e["text"] = str(r.get("text") or "")[:400]
+            items = r.get("items") or []
+            e["items"] = [str(x)[:160] for x in items][:6] if isinstance(items, list) else []
+            e["x"] = _num(r.get("x"), 0.0, 1.0, 0.5)
+            e["y"] = _num(r.get("y"), 0.0, 1.0, 0.5)
+            e["size"] = int(_num(r.get("size"), 12, 200, 56))
+            c = str(r.get("color") or "#ffffff")
+            e["color"] = c if c.startswith("#") else "#ffffff"
+            e["w"] = _num(r.get("w"), 0.02, 1.0, 0.6)
+            e["h"] = _num(r.get("h"), 0.02, 1.0, 0.2)
+            e["weight"] = "bold" if str(r.get("weight", "bold")).lower() == "bold" else "normal"
+            e["align"] = str(r.get("align") or "center").lower()
+            if e["align"] not in ("left", "center", "right"):
+                e["align"] = "center"
+            a = str(r.get("anim") or "fadeUp")
+            e["anim"] = a if a in ANIMS else "fadeUp"
+            e["delay"] = _num(r.get("delay"), 0.0, 20.0, 0.0)
+            e["dur"] = _num(r.get("dur"), 0.1, 10.0, 0.7)
+            xa = str(r.get("exit") or "")
+            e["exit"] = xa if xa in EXITS else ""
+            e["exit_at"] = _num(r.get("exit_at"), -1.0, 30.0, -1.0)
+            mo = str(r.get("motion") or "")
+            e["motion"] = mo if mo in MOTIONS else ""
+            e["motion_amp"] = _num(r.get("motion_amp"), 0.0, 0.2, 0.02)
+            e["rotate"] = _num(r.get("rotate"), -360.0, 360.0, 0.0)
+            if e["type"] in ("path", "arrow", "dot"):
+                d = re.sub(r"[^MmLlHhVvCcSsQqTtAaZz0-9 ,.\-]", "", str(r.get("d") or ""))[:600].strip()
+                if not d and e["type"] == "arrow":
+                    x1 = _num(r.get("x1"), 0.0, 1.0, 0.16)
+                    y1 = _num(r.get("y1"), 0.0, 1.0, 0.5)
+                    x2 = _num(r.get("x2"), 0.0, 1.0, 0.84)
+                    y2 = _num(r.get("y2"), 0.0, 1.0, 0.5)
+                    e["x"], e["y"], e["w"], e["h"] = 0.5, 0.5, 1.0, 1.0
+                    d = "M%.1f %.1f L%.1f %.1f" % (x1 * 100, y1 * 100, x2 * 100, y2 * 100)
+                if d and not d.upper().startswith("M"):
+                    d = "M" + d
+                e["d"] = d
+                if not r.get("w"):
+                    e["w"] = 1.0
+                if not r.get("h"):
+                    e["h"] = 1.0
+                e["stroke"] = _num(r.get("stroke"), 1.0, 20.0, 4.0)
+                e["size"] = int(_num(r.get("size"), 4.0, 60.0, 14))
+            if e["type"] == "bars":
+                vals = r.get("items") or []
+                nums = []
+                for v in vals[:8] if isinstance(vals, list) else []:
+                    nums.append(_num(v, 0.0, 1.0, 0.4))
+                e["items"] = nums or [0.4, 0.7, 0.55, 0.9]
+            els.append(e)
+        sc["elements"] = els
+        scenes.append(sc)
+    out["scenes"] = scenes
+    _motionize(out["scenes"])
+    _legible(out["scenes"])
+    _layout(out["scenes"])
+    return out
+
+
+def total_seconds(ir):
+    return sum(s["duration"] for s in ir.get("scenes", []))
+
+
+def is_renderable(ir):
+    return bool(ir.get("scenes")) and all(s.get("elements") or s.get("background") for s in ir["scenes"])

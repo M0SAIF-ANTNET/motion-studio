@@ -1,0 +1,213 @@
+# -*- coding: utf-8 -*-
+"""Turn a brief into a scene description, using the local model.
+
+The model never writes code. It fills a small, fixed shape: scenes, elements,
+positions, animations. Everything it returns is normalised before rendering, so
+a bad answer degrades into a plain video instead of a crash.
+"""
+import json
+import os
+import re
+import urllib.request
+
+from . import ir as irmod
+
+OLLAMA = os.environ.get("ROBOOS_OLLAMA_URL", "http://localhost:11434")
+MODEL = os.environ.get("ROBOOS_PLAN_MODEL", "qwen2.5:3b")
+FALLBACK = "qwen2.5-coder:7b"
+
+STYLES = {
+    "dark": {"background": "#0b0d12", "text": "#f8fafc", "accent": "#7dd3fc"},
+    "light": {"background": "#f8fafc", "text": "#0f172a", "accent": "#2563eb"},
+    "warm": {"background": "#1a1210", "text": "#fdf6ec", "accent": "#f59e0b"},
+    "bold": {"background": "#111827", "text": "#ffffff", "accent": "#22d3ee"},
+}
+
+EXAMPLE = {
+    "title": "Data moving between two systems",
+    "style": "dark",
+    "scenes": [
+        {"duration": 6, "background": "#0f172a", "transition": "fade", "elements": [
+            {"type": "rect", "x": 0.17, "y": 0.52, "w": 0.16, "h": 0.22, "color": "#1e3a8a"},
+            {"type": "rect", "x": 0.83, "y": 0.52, "w": 0.16, "h": 0.22, "color": "#1e3a8a"},
+            {"type": "arrow", "x1": 0.27, "y1": 0.52, "x2": 0.73, "y2": 0.52,
+             "color": "#7dd3fc", "stroke": 5, "delay": 0.2, "dur": 1.2},
+            {"type": "dot", "d": "M27 52 L73 52", "color": "#7dd3fc", "size": 18,
+             "delay": 1.5, "dur": 2.0},
+            {"type": "text", "text": "API", "x": 0.5, "y": 0.12, "size": 42, "anim": "fadeIn"},
+        ]},
+    ],
+}
+
+SCHEMA = """Return ONLY JSON with this shape:
+{
+ "title": "short title",
+ "style": "dark|light|warm|bold",
+ "scenes": [
+   {"duration": 6,
+    "background": "#0f172a",
+    "transition": "fade|wipeLeft|zoom|cut",
+    "elements": [
+      {"type": "arrow", "x1": 0.15, "y1": 0.5, "x2": 0.85, "y2": 0.5,
+       "color": "#7dd3fc", "stroke": 5, "delay": 0.2, "dur": 1.2},
+      {"type": "dot", "d": "M15 50 L85 50", "color": "#7dd3fc", "size": 18,
+       "delay": 1.5, "dur": 2.0},
+      {"type": "text", "text": "at most four words", "x": 0.5, "y": 0.12,
+       "size": 40, "color": "#f8fafc", "anim": "fadeIn", "delay": 0.4}
+    ]}
+ ]
+}
+Other element types, used only when the request needs them:
+  {"type": "path", "d": "M10 80 C 35 20, 65 20, 90 80", "color": "#38bdf8", "stroke": 4, "delay": 1.0, "dur": 1.5}
+  {"type": "bars", "x": 0.5, "y": 0.62, "w": 0.5, "h": 0.3, "items": [0.3, 0.8, 0.5], "color": "#38bdf8"}
+  {"type": "circle", "x": 0.5, "y": 0.5, "w": 0.2, "h": 0.2, "color": "#1d4ed8", "anim": "scaleIn"}
+  {"type": "rect", "x": 0.3, "y": 0.5, "w": 0.16, "h": 0.2, "color": "#1e3a8a", "anim": "scaleIn"}
+Rules:
+- You design ONE short animation, 5 to 8 seconds, that someone drops into their own
+  video. One scene unless the request asks for more.
+- Draw the idea, do not write it. Text is only a label: at most four words, never a
+  sentence.
+- Use ONLY the elements the request actually needs. Do not add a shape, a bar or a
+  path that the request did not ask for. Two or three elements is usually enough.
+- d is an SVG path in a 0 to 100 box: x 0 is left, 100 right; y 0 is top, 100 bottom.
+  "M20 50 L80 50" is a straight line across the middle.
+- Build the animation over time with delay and dur: a line draws, then a dot travels
+  along it, then the label appears. Never everything at once.
+- A dot travels along its own d path, so give it the same d as the line it follows.
+- Use two or three colours that fit the subject and stay visible on the background.
+"""
+
+
+def _post(prompt, model, timeout=300, device="auto"):
+    opts = {"temperature": 0.35, "num_ctx": 4096, "num_predict": 1200}
+    if device == "cpu":
+        opts["num_gpu"] = 0
+    body = json.dumps({"model": model, "prompt": prompt, "stream": False,
+                       "options": opts}).encode()
+    req = urllib.request.Request(OLLAMA + "/api/generate", data=body,
+                                 headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.loads(r.read().decode()).get("response", "")
+
+
+def _open_stack(txt):
+    st, ins, esc = [], False, False
+    for ch in txt:
+        if ins:
+            if esc:
+                esc = False
+            elif ch == "\\":
+                esc = True
+            elif ch == '"':
+                ins = False
+            continue
+        if ch == '"':
+            ins = True
+        elif ch == "{":
+            st.append("}")
+        elif ch == "[":
+            st.append("]")
+        elif ch in "}]":
+            if st and st[-1] == ch:
+                st.pop()
+    return st, ins
+
+
+def _extract_json(raw):
+    """Parse the model's JSON, repairing an answer cut off mid-object."""
+    m = re.search(r"\{.*\}", raw, re.S)
+    if not m:
+        return None
+    txt = m.group(0)
+    try:
+        return json.loads(txt)
+    except ValueError:
+        pass
+    cand = txt
+    for _ in range(600):
+        st, ins = _open_stack(cand)
+        attempt = cand + ('"' if ins else "") + "".join(reversed(st))
+        try:
+            return json.loads(attempt)
+        except ValueError:
+            pass
+        idx = max(cand.rfind(","), cand.rfind(":"))
+        if idx < 2:
+            return None
+        cand = cand[:idx]
+    return None
+
+
+def needs_clarification(brief):
+    """A brief this thin cannot become a video without a guess he did not ask for."""
+    words = [w for w in re.split(r"\s+", (brief or "").strip()) if w]
+    return len(words) < 3
+
+
+def list_models():
+    """Every model installed in Ollama, so the user can pick one."""
+    try:
+        with urllib.request.urlopen(OLLAMA + "/api/tags", timeout=8) as r:
+            tags = json.loads(r.read().decode()).get("models", [])
+    except Exception:
+        return []
+    out = []
+    for m in tags:
+        out.append({"name": m.get("name"), "size_gb": round((m.get("size") or 0) / 1e9, 1)})
+    return out
+
+
+def running_on(model):
+    """Where the model actually sits right now: vram bytes or zero for CPU."""
+    try:
+        with urllib.request.urlopen(OLLAMA + "/api/ps", timeout=6) as r:
+            for m in json.loads(r.read().decode()).get("models", []):
+                if m.get("name") == model or m.get("model") == model:
+                    return "GPU" if (m.get("size_vram") or 0) > 0 else "CPU"
+    except Exception:
+        pass
+    return ""
+
+
+def plan(brief, style=None, target_seconds=None, on_note=None, model=None, device="auto"):
+    """Return (ir, note). ir is always renderable."""
+    note = ""
+    if style and style in STYLES:
+        st = STYLES[style]
+        style_line = ("Use this palette: background %s, text %s, accent %s."
+                      % (st["background"], st["text"], st["accent"]))
+    else:
+        style_line = ("Choose a palette that fits the subject. Do not default to black and white; "
+                      "pick a background and an accent that suit the topic.")
+    length = ""
+    if target_seconds:
+        length = ("The whole video should be about %d seconds in total." % int(target_seconds))
+    lang = ("Write every on-screen word in English only, even when the brief is in "
+            "another language. Never mix languages.")
+    prompt = ("You design short motion-graphics videos.\nBrief: %s\n%s\n%s\n%s\n\n%s\n\nExample of the shape only "
+              "(do not copy its content):\n%s" %
+              (brief, style_line, length, lang, SCHEMA, json.dumps(EXAMPLE, ensure_ascii=False)))
+    raw = ""
+    chain = ([model] if model else []) + [MODEL, FALLBACK]
+    for model in [m for i, m in enumerate(chain) if m and m not in chain[:i]]:
+        try:
+            raw = _post(prompt, model, device=device)
+        except Exception as e:
+            note += "model %s failed: %s; " % (model, e)
+            continue
+        data = _extract_json(raw)
+        if data and data.get("scenes"):
+            if "scene" not in (brief or "").lower():
+                data["scenes"] = data["scenes"][:1]
+            ir = irmod.normalize(data)
+            if ir["scenes"]:
+                where = running_on(model)
+                if where:
+                    note = (note + " ran on %s." % where).strip()
+                return ir, note.strip()
+        note += "model %s returned no usable scenes; " % model
+    # Last resort: one readable title card from the brief itself.
+    ir = irmod.normalize({"title": brief[:60], "scenes": [
+        {"duration": 4, "background": "#0b0d12", "elements": [
+            {"type": "text", "text": brief[:120], "x": 0.5, "y": 0.5, "size": 60}]}]})
+    return ir, (note + "fell back to a single title card").strip()
