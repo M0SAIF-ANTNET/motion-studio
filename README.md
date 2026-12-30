@@ -22,7 +22,7 @@ Each of these was produced from one sentence, with no editing.
 | | |
 | --- | --- |
 | ![race](docs/race.gif)<br>`one vertical line in the middle and 2 cars race, the winner takes number 1` | ![flow](docs/flow.gif)<br>`data moves from a database to the cloud` |
-| ![grid](docs/grid.gif)<br>`our product: fast, secure and simple` | ![Motion Studio showcase](docs/showcase.gif) |
+| ![counter](docs/counter.gif)<br>`82 percent of users finish onboarding` | ![Motion Studio showcase](docs/showcase.gif) |
 
 ## Why it exists
 
