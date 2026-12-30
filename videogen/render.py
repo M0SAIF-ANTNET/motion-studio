@@ -68,6 +68,9 @@ HTML = """<!doctype html>
   .el{position:absolute;transform:translate(-50%,-50%);white-space:pre-wrap;
       line-height:1.2;opacity:0;letter-spacing:-0.01em}
   .bul{display:flex;gap:.5em;align-items:baseline}
+  .p{position:absolute;width:3px;height:3px;border-radius:50%;
+     background:currentColor;opacity:.5}
+  .num{font-variant-numeric:tabular-nums}
   .dot{position:absolute;left:0;top:0;border-radius:50%;
        transform:translate(-50%,-50%);opacity:0}
 </style></head><body>
@@ -209,6 +212,36 @@ function extra(el, node, t){
     }
   }
 }
+function extra2(el, node, t){
+  if (el.type === 'counter'){
+    const n = node.querySelector('.num');
+    if (!n) return;
+    const p = Math.max(0, Math.min(1, (t - (el.delay || 0)) / Math.max(0.2, el.dur || 1)));
+    const q = easeName(p, 'out');
+    const v = (+n.dataset.from) + ((+n.dataset.to) - (+n.dataset.from)) * q;
+    n.textContent = Math.round(v) + n.dataset.suffix;
+  } else if (el.type === 'ring'){
+    const arc = node.querySelector('.arc');
+    if (!arc) return;
+    const p = Math.max(0, Math.min(1, (t - (el.delay || 0)) / Math.max(0.2, el.dur || 1)));
+    const q = easeName(p, 'out');
+    if (arc.__L === undefined) arc.__L = arc.getTotalLength();
+    const L = arc.__L;
+    arc.style.strokeDasharray = L;
+    arc.style.strokeDashoffset = L * (1 - q * (node.dataset.value || 0.7));
+  } else if (el.type === 'particles'){
+    const ps = node.querySelectorAll('.p');
+    for (let k = 0; k < ps.length; k++){
+      const seed = (k * 9301 + 49297) % 233280 / 233280;
+      const x = (seed * 100 + Math.sin(t * 0.35 + k) * 2.4) % 100;
+      const y = ((k * 37) % 100) + Math.sin(t * 0.5 + k * 1.7) * 3.0;
+      ps[k].style.left = x + '%';
+      ps[k].style.top = ((y % 100) + 100) % 100 + '%';
+      ps[k].style.opacity = String(0.15 + 0.35 * (0.5 + 0.5 * Math.sin(t * 0.8 + k)));
+    }
+  }
+}
+
 function renderAt(ms){
   const t = ms / 1000;
   let acc = 0;
@@ -231,6 +264,7 @@ function renderAt(ms){
       const [tf, op] = styleFor(el, p, local);
       els[k].style.transform = tf;
       extra(el, els[k], local);
+      extra2(el, els[k], local);
       els[k].style.opacity = String(op);
     }
     acc += sc.duration;
@@ -393,6 +427,32 @@ def _stage_html(ir):
                 els.append('<div class="el" style="%s;width:%.1f%%;height:4px;'
                            'background:%s;border-radius:2px"></div>'
                            % (common, e["w"] * 100, e["color"]))
+            elif e["type"] == "counter":
+                st = ("left:%.4f%%;top:%.4f%%;width:%.1f%%;height:%.1f%%;color:%s;"
+                      "font-size:%dpx;font-weight:%s;text-align:center;"
+                      % (e["x"] * 100, e["y"] * 100, e["w"] * 100, e["h"] * 100,
+                         e["color"], e["size"], e["weight"]))
+                inner = ('<div class="num" data-from="%.4f" data-to="%.4f" data-suffix="%s">'
+                         '%d%s</div>' % (e["from"], e["to"], _esc(e["suffix"]),
+                                         int(round(e["from"])), _esc(e["suffix"])))
+                els.append('<div class="el" style="%s">%s</div>' % (st, inner))
+            elif e["type"] == "ring":
+                st = ("left:%.4f%%;top:%.4f%%;width:%.1f%%;height:%.1f%%;color:%s;"
+                      % (e["x"] * 100, e["y"] * 100, e["w"] * 100, e["h"] * 100, e["color"]))
+                inner = ('<svg viewBox="0 0 100 100" style="width:100%%;height:100%%;'
+                         'transform:rotate(-90deg)">'
+                         '<circle cx="50" cy="50" r="44" fill="none" stroke="%s" '
+                         'stroke-opacity="0.22" stroke-width="%.1f"/>'
+                         '<circle class="arc" cx="50" cy="50" r="44" fill="none" stroke="%s" '
+                         'stroke-width="%.1f" stroke-linecap="round"/></svg>'
+                         % (e["color"], e["stroke"], e["color"], e["stroke"]))
+                els.append('<div class="el" style="%s" data-value="%.4f">%s</div>'
+                           % (st, e["value"], inner))
+            elif e["type"] == "particles":
+                st = ("left:%.4f%%;top:%.4f%%;width:%.1f%%;height:%.1f%%;color:%s;"
+                      % (e["x"] * 100, e["y"] * 100, e["w"] * 100, e["h"] * 100, e["color"]))
+                dots = "".join('<i class="p" data-i="%d"></i>' % k for k in range(e["count"]))
+                els.append('<div class="el" style="%s">%s</div>' % (st, dots))
             elif e["type"] == "icon":
                 st = ("left:%.4f%%;top:%.4f%%;width:%.1f%%;height:%.1f%%;color:%s;"
                       % (e["x"] * 100, e["y"] * 100, e["w"] * 100, e["h"] * 100, e["color"]))

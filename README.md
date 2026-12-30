@@ -48,6 +48,9 @@ The result is a clip short enough to drop into a real video, which is the point.
 | `circle`, `rect` | Shapes, with scale, pulse, drift, orbit, float or breathe motion |
 | `line` | A rule, drawn on |
 | `icon` | Line icons for concepts: cloud, database, server, user, lock, check, chart, bolt, globe, mail, search, play, code, gear, wifi, phone |
+| `counter` | A number counting up, with a suffix |
+| `ring` | A progress ring drawn by stroke-dashoffset |
+| `particles` | A drifting field of dots, for depth |
 | `text` | A short label. Four words, not a paragraph |
 
 Every element can also take a **keyframe list**, which is what makes the motion feel
@@ -110,6 +113,10 @@ that into a full scene with layout, timing, easing and camera.
 | `progress` | A bar filling toward a value, with the number |
 | `grid` | Several icons arriving in sequence |
 | `title` | A word revealed with a rule and a push-in |
+| `lower_third` | A name and role sliding in at the bottom left |
+| `counter` | One big number counting up, inside a ring that fills |
+| `callout` | A ring closing in on one detail, with a label |
+| `equalizer` | A row of bars pulsing like audio |
 
 The same request that made the model produce nonsense ("a vertical line and two
 cars race, the winner takes number 1") becomes a clean 6 second clip, because the
@@ -163,6 +170,8 @@ path, frames = render.render(ir, "out/clip.mp4")
   Paths and arrows draw themselves on, dots travel along a path, bars grow.
 - **Keyframes and camera** — per-element keyframes with easing and overshoot, plus a
   scene camera.
+- **More presets and elements** — lower_third, counter, callout and equalizer, plus
+  counter, ring and particles elements.
 - **Preset library** — eight scene templates built by code (flow, race, compare,
   timeline, chart, progress, grid, title) so the model only chooses and fills slots.
 - **Background control** — solid, gradient, radial or transparent, with a glow, a

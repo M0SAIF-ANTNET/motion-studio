@@ -19,8 +19,8 @@ PALETTE = {
              "accent": "#22d3ee", "shape": "#0e7490"},
 }
 
-NAMES = ("flow", "compare", "timeline", "chart", "grid", "title", "race",
-         "progress", "custom")
+NAMES = ("flow", "compare", "timeline", "chart", "grid", "title", "race", "progress",
+         "lower_third", "counter", "callout", "equalizer", "custom")
 
 
 def _pal(style):
@@ -299,9 +299,102 @@ def progress(spec, style):
             "elements": els}
 
 
+
+def lower_third(spec, style):
+    """Name and role sliding in at the bottom left."""
+    p = _pal(style)
+    name = str((spec.get("labels") or ["Mohamed Abdelsamea"])[0])[:26]
+    role = str((spec.get("labels") or ["", "Founder"])[1] if len(spec.get("labels") or []) > 1
+               else spec.get("subtitle") or "Founder")[:34]
+    els = [
+        {"type": "rect", "x": 0.31, "y": 0.80, "w": 0.44, "h": 0.15, "color": p["shape"],
+         "keys": [{"t": 0.1, "x": 0.10, "opacity": 0, "ease": "out"},
+                  {"t": 0.8, "x": 0.31, "opacity": 1, "ease": "out"}]},
+        {"type": "rect", "x": 0.105, "y": 0.80, "w": 0.008, "h": 0.15, "color": p["accent"],
+         "keys": [{"t": 0.5, "opacity": 0, "scale": 1}, {"t": 1.0, "opacity": 1}]},
+        {"type": "text", "text": name, "x": 0.13, "y": 0.765, "size": 38, "color": p["ink"],
+         "align": "left",
+         "keys": [{"t": 0.7, "opacity": 0, "x": 0.10}, {"t": 1.2, "opacity": 1, "x": 0.13}]},
+        {"type": "text", "text": role, "x": 0.13, "y": 0.845, "size": 24, "color": p["accent"],
+         "align": "left",
+         "keys": [{"t": 1.0, "opacity": 0}, {"t": 1.5, "opacity": 1}]},
+    ]
+    return {"duration": 6.0, "transition": "fade", "bg": _bg(p, "gradient"), "layout": "fixed",
+            "camera": [{"t": 0, "zoom": 1.04}, {"t": 6, "zoom": 1.0, "ease": "inout"}],
+            "elements": els}
+
+
+def counter(spec, style):
+    """A big number counting up, with a ring filling behind it."""
+    p = _pal(style)
+    val = spec.get("value", 0.82)
+    try:
+        val = max(0.02, min(1.0, float(val)))
+    except (TypeError, ValueError):
+        val = 0.82
+    els = [
+        {"type": "ring", "x": 0.5, "y": 0.52, "w": 0.26, "h": 0.46, "color": p["accent"],
+         "value": val, "stroke": 5, "delay": 0.2, "dur": 2.4},
+        {"type": "counter", "from": 0, "to": round(val * 100), "suffix": "%",
+         "x": 0.5, "y": 0.52, "size": 84, "color": p["ink"], "delay": 0.2, "dur": 2.4},
+    ]
+    els += _cap(spec.get("caption"), p, y=0.20)
+    return {"duration": 5.5, "transition": "fade", "bg": _bg(p), "layout": "fixed",
+            "camera": [{"t": 0, "zoom": 1.06}, {"t": 5.5, "zoom": 1.0, "ease": "inout"}],
+            "elements": els}
+
+
+def callout(spec, style):
+    """A ring closing in on a point, with a label beside it."""
+    p = _pal(style)
+    label = str((spec.get("labels") or ["Look here"])[0])[:26]
+    els = [
+        {"type": "particles", "x": 0.5, "y": 0.5, "color": p["accent"], "count": 26},
+        {"type": "circle", "x": 0.42, "y": 0.52, "w": 0.16, "h": 0.28, "color": p["accent"],
+         "keys": [{"t": 0.3, "scale": 2.6, "opacity": 0, "ease": "out"},
+                  {"t": 1.2, "scale": 1.0, "opacity": 1, "ease": "back"},
+                  {"t": 2.4, "scale": 1.08, "ease": "inout"},
+                  {"t": 4.2, "scale": 1.0, "ease": "inout"}]},
+        {"type": "text", "text": label, "x": 0.66, "y": 0.52, "size": 40, "color": p["ink"],
+         "align": "left",
+         "keys": [{"t": 1.1, "opacity": 0, "x": 0.60}, {"t": 1.7, "opacity": 1, "x": 0.66}]},
+        {"type": "line", "x": 0.58, "y": 0.52, "w": 0.10, "color": p["accent"],
+         "delay": 1.3, "dur": 0.6},
+    ]
+    els += _cap(spec.get("caption"), p, y=0.18)
+    return {"duration": 5.5, "transition": "fade", "bg": _bg(p), "layout": "fixed",
+            "camera": [{"t": 0, "zoom": 1.0}, {"t": 2.0, "zoom": 1.14, "ease": "inout"},
+                       {"t": 5.5, "zoom": 1.05, "ease": "inout"}],
+            "elements": els}
+
+
+def equalizer(spec, style):
+    """A row of bars pulsing like audio, plus a caption."""
+    p = _pal(style)
+    n = 11
+    xs = _spread(n, 0.22, 0.78)
+    els = []
+    for i, x in enumerate(xs):
+        base = 0.12 + 0.10 * ((i * 7) % 5) / 4.0
+        mid = 0.30 + 0.34 * ((i * 3) % 4) / 3.0
+        keys = [{"t": 0.2 + i * 0.04, "scale": 1, "opacity": 0, "ease": "out"},
+                {"t": 0.6 + i * 0.04, "opacity": 1}]
+        t = 0.8
+        for k in range(4):
+            keys.append({"t": t, "y": 0.72 - (mid if k % 2 == 0 else base), "ease": "inout"})
+            t += 0.55
+        els.append({"type": "rect", "x": x, "y": 0.72 - base / 2, "w": 0.022, "h": base,
+                    "color": p["accent"] if i % 3 else p["ink"], "keys": keys})
+    els += _cap(spec.get("caption"), p, y=0.18)
+    return {"duration": 6.0, "transition": "fade", "bg": _bg(p), "layout": "fixed",
+            "camera": [{"t": 0, "zoom": 1.0}, {"t": 6, "zoom": 1.06, "ease": "inout"}],
+            "elements": els}
+
+
 BUILDERS = {"flow": flow, "compare": compare, "timeline": timeline,
             "chart": chart, "grid": grid, "title": title,
-            "race": race, "progress": progress}
+            "race": race, "progress": progress, "lower_third": lower_third,
+            "counter": counter, "callout": callout, "equalizer": equalizer}
 
 
 def build(name, spec=None, style=None):

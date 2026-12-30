@@ -208,6 +208,10 @@ Presets:
 - "race": two or more things competing to a finish line, a winner
 - "progress": a bar filling toward a number or a percentage
 - "title": a word or a short phrase revealed on its own
+- "lower_third": a name and a role sliding in at the bottom, for a person
+- "counter": one big number or percentage counting up, with a ring
+- "callout": pointing at one detail, a ring closing in on it
+- "equalizer": sound, music, or a row of bars pulsing
 - "custom": only when none of the above fits
 
 Icons you may use (use one of these exact names, never invent one): cloud, database,
@@ -216,7 +220,7 @@ phone, car, flag, card, dollar, cart, clock, star, box, bug, square, circle, arr
 heart.
 
 Return JSON in this shape, filling only what the request needs:
-{"preset": "flow|compare|timeline|chart|grid|title|race|progress|custom",
+{"preset": "flow|compare|timeline|chart|grid|title|race|progress|lower_third|counter|callout|equalizer|custom",
  "caption": "at most four words",
  "subtitle": "optional, only for title",
  "labels": ["short label", "..."],

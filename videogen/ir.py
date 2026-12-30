@@ -41,6 +41,11 @@ ELEMENT_DEFAULTS = {
     "travel": 0.0,
     "keys": [],
     "name": "",
+    "from": 0.0,
+    "to": 100.0,
+    "suffix": "",
+    "value": 0.7,
+    "count": 22,
     "rotate": 0.0,
 }
 
@@ -62,7 +67,8 @@ EASES = ("linear", "in", "out", "inout", "back")
 EXITS = ("fadeOut", "slideOutUp", "slideOutLeft", "scaleOut", "wipeOut")
 MOTIONS = ("float", "pulse", "spin", "drift", "orbit", "breathe")
 TRANSITIONS = ("cut", "fade", "wipeLeft", "zoom")
-TYPES = ("text", "bullets", "rect", "circle", "line", "path", "arrow", "dot", "bars", "icon")
+TYPES = ("text", "bullets", "rect", "circle", "line", "path", "arrow", "dot", "bars",
+         "icon", "counter", "ring", "particles")
 ICONS = ("cloud", "database", "server", "user", "lock", "check", "chart", "bolt", "globe",
          "mail", "search", "play", "code", "gear", "wifi", "phone", "car", "flag",
          "card", "dollar", "cart", "clock", "star", "box", "bug", "square", "circle",
@@ -92,7 +98,7 @@ def _motionize(scenes):
         if not els:
             continue
         shapes = [e for e in els if e["type"] in ("circle", "line", "rect")]
-        drawing = any(e["type"] in ("path", "arrow", "dot", "bars", "icon") for e in els)
+        drawing = any(e["type"] in ("path", "arrow", "dot", "bars", "icon", "counter", "ring", "particles") for e in els)
         keyed = any(e.get("keys") for e in els)
         if not drawing and not keyed and not any(e["motion"] for e in els):
             targets = shapes[:2] or [e for e in els if e["type"] == "text"][:1]
@@ -137,7 +143,7 @@ def _legible(scenes):
         for e in sc["elements"]:
             if e["type"] in ("circle", "rect", "line"):
                 e["color"] = accent
-            elif e["type"] in ("path", "arrow", "dot", "bars", "icon") and _contrast(e["color"], bg) < 2.5:
+            elif e["type"] in ("path", "arrow", "dot", "bars", "icon", "counter", "ring", "particles") and _contrast(e["color"], bg) < 2.5:
                 e["color"] = "#1d4ed8" if light_bg else "#7dd3fc"
         for e in sc["elements"]:
             if e["type"] in ("text", "bullets") and _contrast(e["color"], bg) < 3.0:
@@ -164,7 +170,7 @@ def _layout(scenes):
             continue
         texts = [e for e in els if e["type"] in ("text", "bullets")]
         shapes = [e for e in els if e["type"] in ("circle", "rect", "line")]
-        graphics = [e for e in els if e["type"] in ("path", "arrow", "dot", "bars", "icon")]
+        graphics = [e for e in els if e["type"] in ("path", "arrow", "dot", "bars", "icon", "counter", "ring", "particles")]
         ys, (sx, sy) = _TPL[i % len(_TPL)]
         zoom = max([c.get("zoom", 1.0) for c in sc.get("camera") or []] or [1.0])
         safe_top = 0.10 if zoom <= 1.12 else 0.20
@@ -345,6 +351,28 @@ def normalize(ir):
                     e["h"] = 1.0
                 e["stroke"] = _num(r.get("stroke"), 1.0, 20.0, 4.0)
                 e["size"] = int(_num(r.get("size"), 4.0, 60.0, 14))
+            if e["type"] == "counter":
+                e["from"] = _num(r.get("from"), -1e9, 1e9, 0.0)
+                e["to"] = _num(r.get("to"), -1e9, 1e9, 100.0)
+                e["suffix"] = str(r.get("suffix") or "")[:6]
+                e["size"] = int(_num(r.get("size"), 12, 200, 96))
+                if not r.get("w"):
+                    e["w"] = 0.5
+                if not r.get("h"):
+                    e["h"] = 0.16
+            if e["type"] == "ring":
+                e["value"] = _num(r.get("value"), 0.0, 1.0, 0.7)
+                e["stroke"] = _num(r.get("stroke"), 1.0, 20.0, 6.0)
+                if not r.get("w"):
+                    e["w"] = 0.22
+                if not r.get("h"):
+                    e["h"] = 0.39
+            if e["type"] == "particles":
+                e["count"] = int(_num(r.get("count"), 4, 60, 22))
+                if not r.get("w"):
+                    e["w"] = 1.0
+                if not r.get("h"):
+                    e["h"] = 1.0
             if e["type"] == "icon":
                 nm = str(r.get("name") or "").lower().strip()
                 e["name"] = nm if nm in ICONS else "cloud"
