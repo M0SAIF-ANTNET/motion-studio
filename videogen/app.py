@@ -51,6 +51,8 @@ PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
  #log{color:var(--dim);font-size:13px;margin-top:14px;min-height:20px;white-space:pre-wrap}
  #out video{width:100%;border-radius:14px;margin-top:14px;border:1px solid var(--line)}
  .bar{height:3px;background:#1b2230;border-radius:3px;overflow:hidden;margin-top:14px;display:none}
+ .chk{display:flex;align-items:center;gap:6px;color:var(--dim);font-size:13px;margin-left:4px}
+ .chk input{accent-color:var(--accent)}
  .bar.on{display:block}
  .bar i{display:block;height:100%;width:35%;background:var(--accent);
    animation:slide 1.1s ease-in-out infinite}
@@ -69,6 +71,7 @@ PAGE = """<!doctype html><html lang="en"><head><meta charset="utf-8">
   <input id="secs" type="number" min="4" max="60" value="6" style="width:96px"> seconds
   <button id="go">Plan &amp; Render</button>
   <button id="planOnly" class="ghost">Plan only</button>
+  <label class="chk"><input id="alpha" type="checkbox"> transparent background</label>
 </div>
 <div class="bar" id="bar"><i></i></div>
 <div id="scenes"></div>
@@ -131,13 +134,15 @@ async function doRender(){
   log('Rendering...');
   busy(true);
   const d = await (await fetch('/render', {method:'POST', headers:{'Content-Type':'application/json'},
-    body: JSON.stringify({ir: IR})})).json();
+    body: JSON.stringify({ir: IR, alpha: document.getElementById('alpha').checked})})).json();
   busy(false);
   if (d.error) return log(d.error);
   log('Rendered in ' + d.seconds + 's · ' + d.frames + ' frames');
-  document.getElementById('out').innerHTML =
-    '<video controls autoplay loop src="' + d.url + '"></video>' +
-    '<p class="sub">' + d.path + '</p>';
+  document.getElementById('out').innerHTML = d.alpha
+    ? '<p class="sub">Transparent clip written to ' + d.path +
+      ' (ProRes 4444 with alpha, ready to drop over footage).</p>'
+    : '<video controls autoplay loop src="' + d.url + '"></video>' +
+      '<p class="sub">' + d.path + '</p>';
   document.getElementById('out').scrollIntoView({behavior:'smooth', block:'nearest'});
 }
 async function doPlan(thenRender){
@@ -215,11 +220,18 @@ class Handler(BaseHTTPRequestHandler):
                 if not ir["scenes"]:
                     return self._send(200, json.dumps({"error": "No scenes."}, ensure_ascii=False))
                 os.makedirs(OUT, exist_ok=True)
-                name = "video-" + time.strftime("%H%M%S") + ".mp4"
+                alpha = bool(payload.get("alpha"))
+                if alpha:
+                    for sc in ir["scenes"]:
+                        sc["bg"] = {"kind": "none", "from": "#000000", "to": "#000000",
+                                    "glow": 0.0, "grid": "none", "grid_alpha": 0.0,
+                                    "vignette": 0.0}
+                name = "video-" + time.strftime("%H%M%S") + (".mov" if alpha else ".mp4")
                 t0 = time.time()
-                path, frames = rendermod.render(ir, os.path.join(OUT, name))
+                path, frames = rendermod.render(ir, os.path.join(OUT, name), alpha=alpha)
                 return self._send(200, json.dumps(
                     {"path": path, "url": "/video/" + name, "frames": frames,
+                     "alpha": alpha,
                      "seconds": round(time.time() - t0, 1)}, ensure_ascii=False))
         except Exception:
             return self._send(500, json.dumps({"error": traceback.format_exc()[-600:]},

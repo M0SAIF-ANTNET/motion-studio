@@ -251,7 +251,8 @@ function renderAt(ms){
     const local = t - acc;
     const active = local >= 0 && local < sc.duration;
     node.style.display = active ? 'block' : 'none';
-    document.getElementById('back').style.background = sc.background;
+    const bgk = (sc.bg && sc.bg.kind) || 'radial';
+    document.getElementById('back').style.background = (bgk === 'none') ? 'transparent' : sc.background;
     if (!active){ acc += sc.duration; continue; }
     const st = sceneStyle(sc.transition || 'cut', local, sc.duration);
     node.style.opacity = st.opacity === undefined ? '1' : String(st.opacity);
@@ -504,21 +505,25 @@ def _esc(s):
     return (str(s).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"))
 
 
-def build_html(ir):
-    return (HTML.replace("__W__", str(ir["width"]))
+def build_html(ir, alpha=False):
+    page = HTML
+    if alpha:
+        page = page.replace("html,body{margin:0;padding:0;background:#000;overflow:hidden}",
+                            "html,body{margin:0;padding:0;background:transparent;overflow:hidden}")
+    return (page.replace("__W__", str(ir["width"]))
                 .replace("__H__", str(ir["height"]))
                 .replace("__STAGE__", _stage_html(ir))
                 .replace("__DATA__", json.dumps({"scenes": ir["scenes"], "width": ir["width"],
                                                "height": ir["height"]}, ensure_ascii=False)))
 
 
-def _capture(ir, frames_dir, progress=None):
+def _capture(ir, frames_dir, progress=None, alpha=False):
     if not ensure_browser():
         raise RuntimeError("could not start the headless browser")
     rb = _browse_mod()
     path = os.path.expanduser("~/snap/brave/common/videogen.html")
     with open(path, "w", encoding="utf-8") as f:
-        f.write(build_html(ir))
+        f.write(build_html(ir, alpha=alpha))
     rb.new_tab("file://" + path)
     time.sleep(1.2)
     ws = rb.WS(rb.page_ws())
@@ -527,12 +532,23 @@ def _capture(ir, frames_dir, progress=None):
     ws.call("Emulation.setDeviceMetricsOverride",
             {"width": ir["width"], "height": ir["height"],
              "deviceScaleFactor": 1, "mobile": False})
+    if alpha:
+        # Chromium keeps painting a page background unless it is told the
+        # default is transparent, even with omitBackground on the screenshot.
+        try:
+            ws.call("Emulation.setDefaultBackgroundColorOverride",
+                    {"color": {"r": 0, "g": 0, "b": 0, "a": 0}})
+        except Exception:
+            pass
     fps = ir["fps"]
     total = int(round(sum(s["duration"] for s in ir["scenes"]) * fps))
     for n in range(total):
         ms = int(n * 1000.0 / fps)
         ws.call("Runtime.evaluate", {"expression": "renderAt(%d)" % ms})
-        shot = ws.call("Page.captureScreenshot", {"format": "png"})
+        shot_args = {"format": "png"}
+        if alpha:
+            shot_args["omitBackground"] = True
+        shot = ws.call("Page.captureScreenshot", shot_args)
         data = shot.get("data")
         if not data:
             continue
@@ -544,12 +560,20 @@ def _capture(ir, frames_dir, progress=None):
     return total
 
 
-def render(ir, out_path, progress=None):
+def render(ir, out_path, progress=None, alpha=None):
+    """alpha defaults to True for .webm/.mov output, False for .mp4."""
+    if alpha is None:
+        alpha = str(out_path).lower().endswith((".webm", ".mov"))
     frames_dir = tempfile.mkdtemp(prefix="vg-frames-")
-    total = _capture(ir, frames_dir, progress)
+    total = _capture(ir, frames_dir, progress, alpha=alpha)
+    if str(out_path).lower().endswith(".webm"):
+        codec = ["-c:v", "libvpx-vp9", "-pix_fmt", "yuva420p", "-b:v", "0", "-crf", "30"]
+    elif str(out_path).lower().endswith(".mov"):
+        codec = ["-c:v", "prores_ks", "-pix_fmt", "yuva444p10le", "-profile:v", "4444"]
+    else:
+        codec = ["-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "20"]
     cmd = ["ffmpeg", "-y", "-loglevel", "error", "-framerate", str(ir["fps"]),
-           "-i", os.path.join(frames_dir, "f%05d.png"),
-           "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "20", out_path]
+           "-i", os.path.join(frames_dir, "f%05d.png")] + codec + [out_path]
     r = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
     if r.returncode != 0:
         raise RuntimeError("ffmpeg failed: " + (r.stderr or "")[-400:])

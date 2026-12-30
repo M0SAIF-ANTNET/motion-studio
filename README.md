@@ -13,6 +13,8 @@ cloud, no API keys, no video editor.
 
 ## What it looks like
 
+![Motion Studio showcase](docs/showcase.gif)
+
 One clip, everything the engine does: icons arriving on keyframes, arrows drawing
 themselves, data travelling along them, bars growing, a badge landing, and a camera
 that pushes in the whole time.
@@ -22,7 +24,7 @@ Each of these was produced from one sentence, with no editing.
 | | |
 | --- | --- |
 | ![race](docs/race.gif)<br>`one vertical line in the middle and 2 cars race, the winner takes number 1` | ![flow](docs/flow.gif)<br>`data moves from a database to the cloud` |
-| ![counter](docs/counter.gif)<br>`82 percent of users finish onboarding` | ![Motion Studio showcase](docs/showcase.gif) |
+| ![grid](docs/grid.gif)<br>`our product: fast, secure and simple` | |
 
 ## Why it exists
 
@@ -87,6 +89,14 @@ The **background** is its own thing, with more control than a single colour:
 ```
 
 `"kind": "none"` gives a transparent scene, for laying the clip over footage.
+
+### Transparent export
+
+Tick **transparent background** in the GUI (or render to a `.mov`) and the clip is
+written as ProRes 4444 with a real alpha channel, ready to drop on top of footage in
+any editor. The `.mp4` path stays H.264; `.webm` is offered too, but note that alpha
+in VP9 needs a libvpx build with alpha support, so on many systems the `.mov` is the
+one to use.
 
 Look and feel is handled for you: shapes get a gradient fill and a soft shadow, drawn
 lines and icons carry a subtle glow, scenes sit on a soft light with a faint dot grid,
@@ -170,6 +180,8 @@ path, frames = render.render(ir, "out/clip.mp4")
   Paths and arrows draw themselves on, dots travel along a path, bars grow.
 - **Keyframes and camera** — per-element keyframes with easing and overshoot, plus a
   scene camera.
+- **Transparent export** — ProRes 4444 `.mov` with alpha, plus a checkbox in the GUI
+  that strips the background from every scene.
 - **More presets and elements** — lower_third, counter, callout and equalizer, plus
   counter, ring and particles elements.
 - **Preset library** — eight scene templates built by code (flow, race, compare,
