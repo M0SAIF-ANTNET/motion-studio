@@ -15,7 +15,7 @@ import subprocess
 import tempfile
 import time
 
-BROWSE = os.path.expanduser("~/.local/bin/roboos-browse")
+BROWSE = os.path.expanduser("~/.local/bin/slate-browse")
 
 
 CDP_PORT = 9223

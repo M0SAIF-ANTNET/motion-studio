@@ -78,6 +78,15 @@ Other element types, used only when the request needs them:
   {"type": "circle", "x": 0.5, "y": 0.5, "w": 0.2, "h": 0.2, "color": "#1d4ed8", "anim": "scaleIn"}
   {"type": "rect", "x": 0.3, "y": 0.5, "w": 0.16, "h": 0.2, "color": "#1e3a8a", "anim": "scaleIn"}
 Rules:
+- Write every label, and the title, in the SAME language as the request. Title is
+  two or three words, a label and never a sentence, and never contains the word
+  "explanation" or "explained".
+- If the request describes a process, a benefit or a change, draw the flow: at least
+  three elements (what it comes from, what moves, what it becomes) joined by an arrow
+  or a path. Two floating icons are not an explanation.
+- Fill the frame: spread the elements between x 0.15 and 0.85 and y 0.2 and 0.8, and
+  give the eye somewhere to travel. A single icon alone in the middle is a failure.
+- Every element earns its place: if a shape carries no meaning, drop it.
 - You design ONE short animation, 5 to 8 seconds, that someone drops into their own
   video. One scene unless the request asks for more.
 - Draw the idea, do not write it. Text is only a label: at most four words, never a
@@ -277,6 +286,8 @@ def plan(brief, style=None, target_seconds=None, on_note=None, model=None, devic
               "(do not copy its content):\n%s" %
               (brief, style_line, length, lang, SCHEMA, json.dumps(EXAMPLE, ensure_ascii=False)))
     spec, dnote = direct(brief, style, model=model, device=device)
+    if os.environ.get("ROBOOS_PLAN_FREEFORM") == "1":
+        spec = None
     if spec:
         scene = presetmod.build(spec.get("preset"), spec, style)
         if scene:
