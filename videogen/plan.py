@@ -13,8 +13,8 @@ import urllib.request
 from . import ir as irmod
 from . import presets as presetmod
 
-OLLAMA = os.environ.get("ROBOOS_OLLAMA_URL", "http://localhost:11434")
-MODEL = os.environ.get("ROBOOS_PLAN_MODEL", "qwen2.5:3b")
+OLLAMA = os.environ.get("SLATE_OLLAMA_URL", "http://localhost:11434")
+MODEL = os.environ.get("SLATE_PLAN_MODEL", "qwen2.5:3b")
 FALLBACK = "qwen2.5-coder:7b"
 
 STYLES = {
@@ -280,14 +280,37 @@ def plan(brief, style=None, target_seconds=None, on_note=None, model=None, devic
     length = ""
     if target_seconds:
         length = ("The whole video should be about %d seconds in total." % int(target_seconds))
-    lang = ("Write every on-screen word in English only, even when the brief is in "
-            "another language. Never mix languages.")
+    lang = ("Write every on-screen word in the SAME language as the brief: an Arabic "
+            "brief gets Arabic labels, an English brief gets English ones. Never mix two "
+            "languages in one video.")
     prompt = ("You design short motion-graphics videos.\nBrief: %s\n%s\n%s\n%s\n\n%s\n\nExample of the shape only "
               "(do not copy its content):\n%s" %
               (brief, style_line, length, lang, SCHEMA, json.dumps(EXAMPLE, ensure_ascii=False)))
+    # Free-form composition first: the model designs the scene itself. The preset
+    # templates further down are only a fallback when it cannot produce a usable one.
+    raw = ""
+    chain = ([model] if model else []) + [MODEL, FALLBACK]
+    for m in [x for i, x in enumerate(chain) if x and x not in chain[:i]]:
+        try:
+            raw = _post(prompt, m, device=device)
+        except Exception as e:
+            note += "model %s failed: %s; " % (m, e)
+            continue
+        data = _extract_json(raw)
+        if data and data.get("scenes"):
+            if "scene" not in (brief or "").lower():
+                data["scenes"] = data["scenes"][:1]
+            ir = irmod.normalize(data)
+            if ir["scenes"]:
+                where = running_on(m)
+                if where:
+                    note = (note + " ran on %s." % where).strip()
+                if on_note:
+                    on_note(note)
+                return ir, note.strip()
+        note += "model %s returned no usable scenes; " % m
+    # Fallback: ask for a preset and build it from a template.
     spec, dnote = direct(brief, style, model=model, device=device)
-    if os.environ.get("ROBOOS_PLAN_FREEFORM") == "1":
-        spec = None
     if spec:
         scene = presetmod.build(spec.get("preset"), spec, style)
         if scene:
@@ -299,7 +322,6 @@ def plan(brief, style=None, target_seconds=None, on_note=None, model=None, devic
                     on_note(note)
                 return ir, note
     if spec and str(spec.get("preset")).lower() == "custom":
-        # Free-form composition is the weakest path, so a template wins here.
         name = "grid" if (spec.get("labels") or spec.get("icons")) else "title"
         scene = presetmod.build(name, spec, style)
         if scene:
@@ -307,25 +329,6 @@ def plan(brief, style=None, target_seconds=None, on_note=None, model=None, devic
                                   "scenes": [scene]})
             if ir["scenes"]:
                 return ir, ((dnote + " custom, used the " + name + " template").strip())
-    raw = ""
-    chain = ([model] if model else []) + [MODEL, FALLBACK]
-    for model in [m for i, m in enumerate(chain) if m and m not in chain[:i]]:
-        try:
-            raw = _post(prompt, model, device=device)
-        except Exception as e:
-            note += "model %s failed: %s; " % (model, e)
-            continue
-        data = _extract_json(raw)
-        if data and data.get("scenes"):
-            if "scene" not in (brief or "").lower():
-                data["scenes"] = data["scenes"][:1]
-            ir = irmod.normalize(data)
-            if ir["scenes"]:
-                where = running_on(model)
-                if where:
-                    note = (note + " ran on %s." % where).strip()
-                return ir, note.strip()
-        note += "model %s returned no usable scenes; " % model
     # Last resort: one readable title card from the brief itself.
     ir = irmod.normalize({"title": brief[:60], "scenes": [
         {"duration": 4, "background": "#0b0d12", "elements": [

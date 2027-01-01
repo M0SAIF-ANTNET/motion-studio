@@ -49,7 +49,7 @@ def ensure_browser():
 
 
 def _browse_mod():
-    os.environ["ROBOOS_CDP_PORT"] = str(CDP_PORT)
+    os.environ["SLATE_CDP_PORT"] = str(CDP_PORT)
     spec = importlib.util.spec_from_loader(
         "rb", importlib.machinery.SourceFileLoader("rb", BROWSE))
     mod = importlib.util.module_from_spec(spec)
